@@ -3,16 +3,22 @@ const SB_URL='https://oqhgmtjiazskvanuoafo.supabase.co';
 const SB_KEY='sb_publishable_GDZD1tSH6o6Oj2tmK5WpSg_Be7BsITq';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 
+const CHALES=['Poxim','Zabelê','Don Rodrigues','Corurugi','Tupã','Mutum','Caetés','Coruripe','Sardinha','Casa do Patrão','Casa Grande','Baleeira'];
 const LOCS=[
-  ...Array.from({length:12},(_,i)=>({id:'chale-'+(i+1),nome:'Chalé '+(i+1),tipo:'chale'})),
-  ...Array.from({length:10},(_,i)=>({id:'mesa-'+(i+1),nome:'Mesa '+(i+1),tipo:'mesa'})),
-  ...Array.from({length:15},(_,i)=>({id:'guarda-sol-'+(i+1),nome:'Guarda-sol '+(i+1),tipo:'praia'})),
+  ...CHALES.map((n,i)=>({id:'chale-'+(i+1),nome:'Chalé '+(i+1)+' · '+n,tipo:'chale'})),
+  ...Array.from({length:10},(_,i)=>({id:'restaurante-'+(i+1),nome:'Restaurante · Mesa '+(i+1),tipo:'mesa'})),
+  ...Array.from({length:3},(_,i)=>({id:'piscina-'+(i+1),nome:'Mesa '+(i+1)+' · Piscina',tipo:'mesa'})),
+  ...Array.from({length:4},(_,i)=>({id:'barco-bar-'+(i+1),nome:'Barco Bar '+(i+1),tipo:'mesa'})),
+  {id:'redario',nome:'Redário',tipo:'mesa'},
+  {id:'sinuca',nome:'Sinuca',tipo:'mesa'},
+  {id:'cabana-da-praia',nome:'Cabana da Praia',tipo:'praia'},
+  ...Array.from({length:3},(_,i)=>({id:'praia-'+(i+1),nome:'Praia '+(i+1),tipo:'praia'})),
 ];
 const SETORES={garcom:'Garçom e bar',governanca:'Governança',manutencao:'Manutenção',recepcao:'Recepção',administracao:'Administração'};
 const SETLBL={garcom:'Garçom',governanca:'Governança',manutencao:'Manutenção',recepcao:'Recepção'};
 const OPS=['garcom','governanca','manutencao','recepcao'];
 const MENU=[
-  {sec:'Chamar garçom',setor:'garcom',itens:[{n:'Quero pedir',d:'O garçom vem anotar'},{n:'Fechar a conta',d:'O garçom traz a conta'}]},
+  {sec:'Chamar garçom',setor:'garcom',tipos:['mesa','praia'],itens:[{n:'Quero pedir',d:'O garçom vem anotar'},{n:'Fechar a conta',d:'O garçom traz a conta'}]},
   {sec:'Governança',setor:'governanca',itens:[{n:'Toalha de piscina',d:'Levamos até você'},{n:'Arrumar o quarto',d:'Limpeza do chalé',tipos:['chale']},{n:'Outros pedidos',d:'Escreva o que precisa',w:1}]},
   {sec:'Manutenção',setor:'manutencao',tipos:['chale'],itens:[{n:'Ar-condicionado'},{n:'Chuveiro'},{n:'Energia'},{n:'TV e Wi‑Fi'},{n:'Outros',d:'Escreva o problema',w:1}]},
   {sec:'Recepção',setor:'recepcao',itens:[{n:'Deixar recado',d:'Escreva sua mensagem',w:1,recado:1}]},
