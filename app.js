@@ -233,7 +233,7 @@ function renderCats(){
 }
 function piRow(k){
   const it=PI(k),q=cart[k]||0;
-  return `<div class="pi" data-k="${k}"><img loading="lazy" alt="" src="${esc(CARD_IMG+it.img)}" onerror="this.style.visibility='hidden'"><div><div class="nm">${esc(it.n)}</div>${it.d?`<div class="small muted">${esc(it.d)}</div>`:''}<div class="pr">${brl(it.p)}</div></div>
+  return `<div class="pi" data-k="${k}"><img loading="lazy" alt="" src="${esc(CARD_IMG+it.img)}" onerror="this.style.visibility='hidden'"><div><div class="nm">${esc(it.n)}</div>${it.d?`<div class="small muted ds">${esc(it.d)}</div>`:''}<div class="pr">${brl(it.p)}</div></div>
   <div class="qty">${q?`<button type="button" data-d="-1" aria-label="Tirar um ${esc(it.n)}">−</button><span>${q}</span>`:''}<button type="button" class="add" data-d="1" aria-label="Adicionar ${esc(it.n)}">+</button></div></div>`;
 }
 function renderCard(){

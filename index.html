@@ -106,11 +106,12 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 .cv-top{background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px;display:grid;gap:8px}
 .cv-row{display:flex;gap:10px;align-items:center}
 .cv-cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-.cv-cats .chip{white-space:nowrap;min-height:36px;padding:6px 12px;font-size:14px}
+.cv-cats .chip{flex:none;white-space:nowrap;min-height:36px;padding:6px 12px;font-size:14px}
 .cv-list{flex:1;overflow-y:auto;padding:4px 12px 12px;max-width:760px;width:100%;margin:0 auto}
 .cv-list h3{font-size:17px;margin:18px 0 6px}
 .pi{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .pi img{width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--line)}
+.pi .ds{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pi .nm{font-weight:600;line-height:1.25}
 .pi .pr{font-variant-numeric:tabular-nums;font-weight:600;color:var(--sea2)}
 .qty{display:flex;align-items:center;gap:4px}
@@ -280,6 +281,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261216d"></script>
+<script src="app.js?v=20261216e"></script>
 </body>
 </html>
