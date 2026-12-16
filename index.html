@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pousada Ponta da Asa · Pedidos</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#014553">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f1e6,#01313b);--card:light-dark(#fff,#014553);--ink:light-dark(#014553,#eaf6f5);--mut:light-dark(#4d6c73,#9fc7c9);
+--sea:#014553;--sea2:light-dark(#007c96,#8fd9d6);--coral:#f69a6b;--aqua:#8fd9d6;--ok:light-dark(#18794e,#4cc38a);--warn:light-dark(#a15c00,#f5b84a);--bad:light-dark(#c4320a,#ff7a5c);--line:light-dark(#e4dccd,#22414b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:var(--card);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.pri{background:var(--coral);color:#014553;border-color:var(--coral);font-weight:700}
+.sea{background:#007c96;color:#fff;border-color:#007c96;font-weight:600}
+input,textarea,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+header{background:var(--sea);color:#fff;padding:14px 16px}
+header .in{max-width:1240px;margin:auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+header h1{font-size:20px;margin:0;line-height:0}header h1 img{height:48px;width:auto}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;padding:8px 12px;border-radius:10px;font-weight:600;font-size:14px}
+nav a.on{background:rgba(255,255,255,.18)}
+main{max-width:1240px;margin:auto;padding:16px}
+.mode{font-size:13px;opacity:.85}
+.hidden{display:none!important}
+.muted{color:var(--mut)}
+.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+/* landing */
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;padding:24px 0}
+.hero h2{font-size:clamp(32px,5vw,48px)}
+.hero p{font-size:17px;max-width:60ch}
+.go{display:grid;gap:10px;margin-top:18px}
+.go button{text-align:left;font-weight:600}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:24px}
+.flow div{border-top:4px solid var(--sea2);padding-top:10px}
+@media(max-width:760px){.hero,.flow{grid-template-columns:minmax(0,1fr)}}
+/* guest */
+.loc{background:#007c96;color:#fff;border-radius:18px;padding:18px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.loc h2{font-size:30px}
+.big{font-size:20px;min-height:64px;width:100%;margin:14px 0 4px}
+.sec h3{font-size:17px;margin:20px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:12px;min-height:84px;position:relative}
+.item b{font-weight:600}
+.item .q{position:absolute;top:8px;right:8px;background:var(--coral);color:#014553;border-radius:99px;min-width:26px;height:26px;display:grid;place-items:center;font-size:14px;font-weight:700}
+.cart{position:sticky;bottom:0;background:var(--bg);padding:12px 0;border-top:1px solid var(--line);margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}
+.cart button{flex:1}
+.mine{display:grid;gap:8px;margin-top:14px}
+.st{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600}
+.st.novo{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.st.aceito{background:color-mix(in srgb,var(--sea2) 18%,transparent);color:var(--sea2)}
+.st.entregue{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.st.cancelado{background:color-mix(in srgb,var(--mut) 18%,transparent);color:var(--mut)}
+/* panel */
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.chip{border-radius:99px;padding:8px 14px;min-height:40px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.col h3{font-size:16px;margin-bottom:8px;display:flex;justify-content:space-between}
+.ord{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.ord.t1{border-left-color:var(--ok)}.ord.t2{border-left-color:var(--warn)}.ord.t3{border-left-color:var(--bad);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 35%,transparent)}}
+@media(prefers-reduced-motion:reduce){.ord.t3{animation:none}}
+.ord .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ord .where{font-family:Sora;font-weight:700;font-size:19px}
+.ord .age{font-weight:700;font-variant-numeric:tabular-nums}
+.ord ul{margin:6px 0;padding-left:18px}
+.ord .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ord .act button{flex:1;min-height:40px;padding:8px 10px}
+/* report */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi b{display:block;font-family:Sora;font-size:34px}
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:9em minmax(0,1fr) 7em;gap:10px;align-items:center;font-size:15px}
+.row .tr{background:var(--line);border-radius:6px;height:14px;overflow:hidden}
+.row .fl{height:100%;background:var(--sea2)}.flow div{border-top-color:var(--coral)!important}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+/* qr */
+.qrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.qr{background:#fff;color:#014553;border-radius:16px;padding:14px;text-align:center;border:2px solid var(--sea)}
+.qr img,.qr canvas{width:160px;height:160px;margin:6px auto;display:block}
+.qr b{font-family:Sora;font-size:18px;display:block}
+.qr span{font-size:13px}
+dialog{border:0;border-radius:18px;padding:20px;max-width:420px;width:calc(100% - 32px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;max-width:90vw}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{border:0;padding:3px 0}}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <div><h1><img src="logo.webp" alt="Pousada Ponta da Asa" width="250" height="73"></h1><div class="mode" id="mode"></div></div>
+  <nav id="nav" class="hidden">
+    <a href="#painel">Painel</a>
+    <a href="#relatorio">Relatório</a>
+    <a href="#qrcodes">QR codes</a>
+    <a href="#equipe" id="navEquipe" class="hidden">Equipe</a>
+    <a href="#sair" id="navSair">Sair</a>
+  </nav>
+</div></header>
+<main>
+
+<section id="v-inicio" class="hidden">
+  <div class="hero" style="grid-template-columns:minmax(0,1fr)">
+    <div>
+      <h2>Peça pelo celular, de onde estiver.</h2>
+      <p>Aponte a câmera para o QR code da sua mesa, guarda-sol ou chalé. Você escolhe o pedido e a equipe certa recebe na hora.</p>
+      <p class="small muted">É da equipe da pousada? <a href="#painel">Entrar no painel</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="v-hospede" class="hidden">
+  <div class="loc">
+    <div><div class="small" style="opacity:.85">Você está em</div><h2 id="locName">—</h2></div>
+    <div style="text-align:right"><div class="small" style="opacity:.85">Pulseira</div><button id="pulseBtn" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)">—</button></div>
+  </div>
+  <button class="pri big" id="callBtn">Chamar o garçom aqui</button>
+  <div id="menu"></div>
+  <div class="sec"><h3>Observação ou recado</h3><p class="small muted" style="margin:0 0 6px">Com itens escolhidos, vai junto do pedido. Sozinho, vai como recado para a recepção.</p><textarea id="obs" rows="2" maxlength="300" placeholder="Ex.: sem gelo · Recado: vamos sair às 15h, guardar nossa mesa"></textarea></div>
+  <div class="sec"><h3>Ouvidoria</h3><button id="ouvBtn" style="width:100%;text-align:left"><b>Falar com a administração</b><br><span class="small muted">Reclamação, sugestão ou elogio. Privado: a equipe do salão não vê.</span></button></div>
+  <div class="cart"><button id="clearBtn">Limpar</button><button class="pri" id="sendBtn">Enviar pedido</button></div>
+  <h3 style="margin-top:18px;font-size:17px">Seus pedidos de hoje</h3>
+  <div class="mine" id="mine"><p class="muted">Nenhum pedido ainda.</p></div>
+  <p class="small muted" style="margin-top:20px">Guardamos só o local, o número da pulseira e o pedido, para atender você. Não pedimos nome nem telefone.</p>
+</section>
+
+<section id="v-login" class="hidden">
+  <div class="card" style="max-width:440px;margin:24px auto">
+    <h2 style="font-size:26px;margin-bottom:6px" id="loginTitle">Acesso da equipe</h2>
+    <p class="small muted" id="loginHint" style="margin-top:0">Entre com seu e-mail e senha.</p>
+    <form id="loginForm">
+      <div id="nomeWrap" class="hidden" style="margin-bottom:10px"><label class="small muted" for="lNome">Seu nome (aparece nos pedidos)</label><input id="lNome" maxlength="60" autocomplete="name"></div>
+      <label class="small muted" for="lEmail">E-mail</label><input id="lEmail" type="email" required autocomplete="email" style="margin-bottom:10px">
+      <label class="small muted" for="lSenha">Senha</label><input id="lSenha" type="password" required minlength="8" autocomplete="current-password">
+      <button class="pri" style="width:100%;margin-top:14px" id="loginBtn">Entrar</button>
+    </form>
+    <p class="small" style="margin-bottom:0"><a href="#" id="toggleSignup">Primeiro acesso? Criar cadastro</a></p>
+    <p class="small muted" id="loginMsg"></p>
+  </div>
+</section>
+
+<section id="v-espera" class="hidden">
+  <div class="card" style="max-width:520px;margin:24px auto">
+    <h2 style="font-size:24px;margin-bottom:8px">Cadastro aguardando aprovação</h2>
+    <p class="muted">Peça ao administrador da pousada para aprovar seu acesso na tela Equipe. Depois, recarregue esta página.</p>
+    <button id="esperaSair">Sair</button>
+  </div>
+</section>
+
+<section id="v-painel" class="hidden">
+  <div class="bar" id="setores"></div>
+  <div class="bar">
+    <span class="small muted">Atendente: <b id="staffName"></b></span>
+    <button id="soundBtn">Ativar som de novo pedido</button>
+    <span class="small muted" id="clock"></span>
+  </div>
+  <div class="cols">
+    <div class="col"><h3><span id="hNovo">Novos</span> <span id="cNovo">0</span></h3><div id="lNovo"></div></div>
+    <div class="col"><h3><span id="hAceito">Em atendimento</span> <span id="cAceito">0</span></h3><div id="lAceito"></div></div>
+    <div class="col"><h3><span id="hEntregue">Entregues hoje</span> <span id="cEntregue">0</span></h3><div id="lEntregue"></div></div>
+  </div>
+</section>
+
+<section id="v-relatorio" class="hidden">
+  <h2 id="repTitle" style="font-size:30px;margin:8px 0 14px">Atendimento de hoje</h2>
+  <div class="kpis" id="kpis"></div>
+  <div class="cols" style="margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">Tempo médio até entregar, por atendente</h3><div class="rows" id="byStaff"></div></div>
+    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">Pedidos por setor</h3><div class="rows" id="bySetor"></div></div>
+    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">Pedidos por local</h3><div class="rows" id="byLoc"></div></div>
+    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">Itens mais pedidos</h3><div class="rows" id="byItem"></div></div>
+  </div>
+  <p class="small muted">Tempos contados do pedido até o toque em "Entregue" no painel. Ouvidoria fica fora destes números.</p>
+</section>
+
+<section id="v-qrcodes" class="hidden">
+  <h2 style="font-size:28px;margin:8px 0">Placas de QR code</h2>
+  <p class="muted">Cada código abre a página já com o local. Para imprimir, use o arquivo de placas enviado pelo Claude, ou tire um print desta tela.</p>
+  <div class="qrs" id="qrs"></div>
+</section>
+
+<section id="v-equipe" class="hidden">
+  <h2 style="font-size:28px;margin:8px 0">Equipe</h2>
+  <p class="muted">Quem se cadastra aparece aqui como pendente. Aprove só quem trabalha na pousada. Administrador vê a ouvidoria e aprova pessoas.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="eqRows"></tbody></table></div>
+</section>
+
+</main>
+
+<dialog id="dlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px">Número da sua pulseira</h3>
+  <p class="muted small" style="margin-top:0">Está gravado na pulseira que você recebeu na chegada. Pedimos só uma vez.</p>
+  <input id="pulseIn" inputmode="numeric" placeholder="Ex.: 1042">
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Salvar</button></div>
+</form></dialog>
+
+<dialog id="ouvDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px">Falar com a administração</h3>
+  <p class="muted small" style="margin-top:0">Sua mensagem vai direto para a administração da pousada e não aparece para garçons nem governança.</p>
+  <div class="bar" id="ouvTipos"></div>
+  <textarea id="ouvTxt" rows="4" maxlength="600" placeholder="Conte o que aconteceu ou o que podemos melhorar"></textarea>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Enviar à administração</button></div>
+</form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script src="app.js"></script>
+</body>
+</html>
