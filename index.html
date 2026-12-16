@@ -101,6 +101,29 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 .qr img,.qr canvas{width:160px;height:160px;margin:6px auto;display:block}
 .qr b{font-family:Sora;font-size:18px;display:block}
 .qr span{font-size:13px}
+/* cardápio */
+#cardView{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column}
+.cv-top{background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px;display:grid;gap:8px}
+.cv-row{display:flex;gap:10px;align-items:center}
+.cv-cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.cv-cats .chip{white-space:nowrap;min-height:36px;padding:6px 12px;font-size:14px}
+.cv-list{flex:1;overflow-y:auto;padding:4px 12px 12px;max-width:760px;width:100%;margin:0 auto}
+.cv-list h3{font-size:17px;margin:18px 0 6px}
+.pi{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pi img{width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--line)}
+.pi .nm{font-weight:600;line-height:1.25}
+.pi .pr{font-variant-numeric:tabular-nums;font-weight:600;color:var(--sea2)}
+.qty{display:flex;align-items:center;gap:4px}
+.qty button{min-height:40px;min-width:40px;padding:0;border-radius:99px;font-size:20px;line-height:1}
+.qty .add{background:var(--coral);border-color:var(--coral);color:#014553;font-weight:700}
+.qty span{min-width:22px;text-align:center;font-weight:700}
+.cv-bar{padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.cv-bar button{width:100%;min-height:52px;font-size:17px}
+.cv-bar button:disabled{opacity:.55}
+.cart-list{display:grid;gap:6px;max-height:45vh;overflow-y:auto;margin:6px 0}
+.cart-list .ci{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.cart-tot{display:flex;justify-content:space-between;font-size:18px;margin:8px 0 12px}
+.ord .tot{font-weight:700;margin-top:4px}
 dialog{border:0;border-radius:18px;padding:20px;max-width:420px;width:calc(100% - 32px);background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;max-width:90vw}
@@ -137,8 +160,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div style="text-align:right"><div class="small" style="opacity:.85">Seu nome</div><button id="pulseBtn" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)">—</button></div>
   </div>
   <div class="card" role="note" style="margin-top:12px;border-color:var(--coral);display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="font-size:22px">⌚</span><b>Esteja sempre com sua pulseira no pulso.</b></div>
-  <a id="cardapioBtn" class="card" href="https://mepay.meep.cloud/pontadaasa?listId=973b0806-dd2c-44b8-8d55-fd6bddba5969" target="_blank" rel="noopener" style="display:block;margin-top:12px;text-decoration:none;color:inherit"><b>Ver cardápio</b><br><span class="small muted">Pratos, bebidas e preços. Abre em outra página.</span></a>
-  <p class="small muted" style="margin:12px 0 0">Toque no que precisa. O pedido chega na hora para a equipe certa.</p>
+  <button id="cardapioBtn" class="item hot" style="width:100%;margin-top:12px;min-height:80px"><b>Fazer pedido pelo cardápio</b><span class="small">Escolha aqui. O garçom já chega com seu pedido.</span></button>  <p class="small muted" style="margin:12px 0 0">Toque no que precisa. O pedido chega na hora para a equipe certa.</p>
   <div id="menu"></div>
   <div class="sec"><h3>Ouvidoria</h3><button id="ouvBtn" style="width:100%;text-align:left"><b>Falar com a administração</b><br><span class="small muted">Reclamação, sugestão ou elogio. Privado: a equipe do salão não vê.</span></button></div>
   <h3 style="margin-top:18px;font-size:17px">Seus pedidos de hoje</h3>
@@ -212,7 +234,27 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th>Plantão</th><th>Ações</th></tr></thead><tbody id="eqRows"></tbody></table></div>
 </section>
 
+<div id="cardView" class="hidden" role="dialog" aria-modal="true" aria-label="Cardápio">
+  <div class="cv-top">
+    <div class="cv-row"><button id="cvVoltar" aria-label="Voltar">← Voltar</button><div style="flex:1"><div class="small muted">Cardápio · <span id="cvLoc"></span></div><b style="font-family:Sora;font-size:18px">O que vai ser?</b></div></div>
+    <input id="cvBusca" type="search" placeholder="Buscar: cerveja, camarão, picolé…" autocomplete="off">
+    <div id="cvCats" class="cv-cats"></div>
+  </div>
+  <div id="cvList" class="cv-list"></div>
+  <div class="cv-bar"><button id="cvVer" class="pri" disabled>Seu pedido está vazio</button></div>
+</div>
 </main>
+
+<dialog id="cartDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:4px">Seu pedido</h3>
+  <p class="small muted" style="margin-top:0" id="cartLoc"></p>
+  <div id="cartList" class="cart-list"></div>
+  <div class="cart-tot"><span>Total</span><b id="cartTot">R$ 0,00</b></div>
+  <label class="small muted" for="cartObs">Observação (opcional)</label>
+  <textarea id="cartObs" rows="2" maxlength="300" placeholder="Ex.: cerveja bem gelada, sem cebola"></textarea>
+  <p class="small muted" style="margin:8px 0 0">O valor é lançado na sua pulseira. Esteja com ela no pulso quando o garçom chegar.</p>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Continuar escolhendo</button><button class="pri" value="ok" style="flex:1">Enviar ao garçom</button></div>
+</form></dialog>
 
 <dialog id="dlg"><form method="dialog">
   <h3 style="font-size:20px;margin-bottom:8px">Seu primeiro nome</h3>
@@ -237,6 +279,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
-<script src="app.js?v=20261216c"></script>
+<script src="cardapio.js?v=20261216"></script>
+<script src="app.js?v=20261216d"></script>
 </body>
 </html>

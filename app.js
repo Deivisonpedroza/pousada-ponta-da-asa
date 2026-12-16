@@ -33,6 +33,7 @@ const toast=m=>{const t=document.createElement('div');t.className='toast';t.text
 const mins=ms=>ms==null?'—':(ms<60000?Math.round(ms/1000)+' s':(ms/60000).toFixed(1).replace('.',',')+' min');
 const hhmm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 const startToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
 const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||''});
@@ -45,7 +46,7 @@ const VIEWS=['inicio','hospede','login','espera',...STAFFV];
 
 /* ---------- router ---------- */
 async function route(){
-  const h=decodeURIComponent(location.hash.slice(1))||'inicio';
+  const h=decodeURIComponent(location.hash.slice(1)).split('/')[0]||'inicio';
   if(h==='sair'){await pushOff();await sb.auth.signOut();me=null;location.hash='painel';return}
   const loc=LOCS.find(l=>l.id===h);
   let v=loc?'hospede':(VIEWS.includes(h)?h:'inicio');
@@ -144,6 +145,7 @@ function askPulse(after){
 function renderGuestHead(){$('#locName').textContent=curLoc.nome;$('#pulseBtn').textContent=pulse()||'Informar'}
 function renderGuest(){
   renderGuestHead();
+  closeCard();
   $('#cardapioBtn').classList.toggle('hidden',curLoc.tipo==='chale');
   const secs=MENU.filter(s=>!s.tipos||s.tipos.includes(curLoc.tipo));
   const ok=x=>!x.tipos||x.tipos.includes(curLoc.tipo);
@@ -163,19 +165,20 @@ function tap(it,btn){
   d.showModal();setTimeout(()=>$('#txtIn').focus(),50);
 }
 let sending=false;
-async function send(itens,obs){
-  if(!pulse()){askPulse(()=>send(itens,obs));return}
-  if(sending)return;sending=true;
+async function send(itens,obs,forceSetor){
+  if(!pulse()){askPulse(()=>send(itens,obs,forceSetor));return false}
+  if(sending)return false;sending=true;
   try{
     const groups={};
-    itens.forEach(([n,q])=>{const s=ITEMSETOR[n]||'garcom';(groups[s]=groups[s]||[]).push({n,q})});
+    itens.forEach(([n,q,p])=>{const s=forceSetor||ITEMSETOR[n]||'garcom';(groups[s]=groups[s]||[]).push(p!=null?{n,q,p}:{n,q})});
     if(obs&&!itens.length)groups.recepcao=[];
     const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:obs||''}));
     const {error}=await sb.from('pedidos').insert(rows);
-    if(error){toast('Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return}
+    if(error){toast('Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return false}
     rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''});
     saveMine();renderMine();
     toast(rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
+    return true;
   }finally{sending=false}
 }
 $('#pulseBtn').addEventListener('click',()=>askPulse());
@@ -208,6 +211,81 @@ async function pollMine(){
   if(curView==='hospede')pollT=setTimeout(pollMine,10000);
 }
 
+
+/* ---------- cardápio ---------- */
+let cart={};// 'c-i' -> qtd
+const PI=k=>{const [c,i]=k.split('-').map(Number);const it=CARDAPIO[c].i[i];return {n:it[0],p:it[1],img:it[2],d:it[3]}};
+const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+let cvCat=0;
+function openCard(){
+  if(!pulse()){askPulse(openCard);return}
+  $('#cvLoc').textContent=curLoc.nome;$('#cvBusca').value='';
+  $('#cardView').classList.remove('hidden');document.body.style.overflow='hidden';
+  renderCats();renderCard();updBar();
+  if(location.hash.indexOf('/cardapio')<0)history.pushState({cv:1},'',location.hash+'/cardapio');
+}
+function closeCard(){$('#cardView').classList.add('hidden');document.body.style.overflow=''}
+addEventListener('popstate',()=>{if(!$('#cardView').classList.contains('hidden'))closeCard()});
+function renderCats(){
+  $('#cvCats').innerHTML=CARDAPIO.map((c,i)=>`<button type="button" class="chip ${i===cvCat?'on':''}" data-c="${i}">${esc(c.c)}</button>`).join('');
+  $('#cvCats').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{cvCat=+b.dataset.c;$('#cvBusca').value='';renderCats();renderCard();$('#cvList').scrollTop=0}));
+  const on=$('#cvCats .chip.on');on&&on.scrollIntoView({block:'nearest',inline:'center'});
+}
+function piRow(k){
+  const it=PI(k),q=cart[k]||0;
+  return `<div class="pi" data-k="${k}"><img loading="lazy" alt="" src="${esc(CARD_IMG+it.img)}" onerror="this.style.visibility='hidden'"><div><div class="nm">${esc(it.n)}</div>${it.d?`<div class="small muted">${esc(it.d)}</div>`:''}<div class="pr">${brl(it.p)}</div></div>
+  <div class="qty">${q?`<button type="button" data-d="-1" aria-label="Tirar um ${esc(it.n)}">−</button><span>${q}</span>`:''}<button type="button" class="add" data-d="1" aria-label="Adicionar ${esc(it.n)}">+</button></div></div>`;
+}
+function renderCard(){
+  const t=norm($('#cvBusca').value.trim());
+  let html='';
+  if(t){
+    CARDAPIO.forEach((c,ci)=>{const ks=c.i.map((it,ii)=>[it,ci+'-'+ii]).filter(([it])=>norm(it[0]+' '+it[3]+' '+c.c).includes(t)).map(x=>x[1]);if(ks.length)html+=`<h3>${esc(c.c)}</h3>`+ks.map(piRow).join('')});
+    html=html||'<p class="muted" style="margin-top:20px">Nada encontrado. Tente outra palavra ou chame o garçom.</p>';
+  }else{const c=CARDAPIO[cvCat];html=`<h3>${esc(c.c)}</h3>`+c.i.map((_,ii)=>piRow(cvCat+'-'+ii)).join('')}
+  $('#cvList').innerHTML=html;
+}
+$('#cvList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-d]');if(!b)return;
+  const row=b.closest('.pi'),k=row.dataset.k;
+  const n=(cart[k]||0)+(+b.dataset.d);
+  if(n>0&&!cart[k]&&Object.keys(cart).length>=30){toast('Máximo de 30 produtos por pedido');return}
+  if(n<=0)delete cart[k];else cart[k]=Math.min(n,50);
+  row.outerHTML=piRow(k);updBar();
+});
+$('#cvBusca').addEventListener('input',renderCard);
+$('#cvVoltar').addEventListener('click',()=>history.state&&history.state.cv?history.back():closeCard());
+const cartTot=()=>Object.entries(cart).reduce((a,[k,q])=>a+PI(k).p*q,0);
+function updBar(){
+  const n=Object.values(cart).reduce((a,q)=>a+q,0);
+  $('#cvVer').disabled=!n;
+  $('#cvVer').textContent=n?`Ver pedido · ${n} ${n>1?'itens':'item'} · ${brl(cartTot())}`:'Seu pedido está vazio';
+}
+function renderCart(){
+  const e=Object.entries(cart);
+  $('#cartLoc').textContent=curLoc.nome+' · '+pulse();
+  $('#cartList').innerHTML=e.map(([k,q])=>{const it=PI(k);return `<div class="ci" data-k="${k}"><div><div>${esc(it.n)}</div><div class="small muted">${brl(it.p)} cada · ${brl(it.p*q)}</div></div><div class="qty"><button type="button" data-d="-1" aria-label="Tirar um">−</button><span>${q}</span><button type="button" class="add" data-d="1" aria-label="Mais um">+</button></div></div>`}).join('')||'<p class="muted">Nada escolhido ainda.</p>';
+  $('#cartTot').textContent=brl(cartTot());
+}
+$('#cartList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-d]');if(!b)return;const k=b.closest('.ci').dataset.k;
+  const n=(cart[k]||0)+(+b.dataset.d);if(n<=0)delete cart[k];else cart[k]=Math.min(n,50);
+  renderCart();updBar();renderCard();
+});
+$('#cvVer').addEventListener('click',()=>{
+  renderCart();const d=$('#cartDlg');
+  d.onclose=async()=>{
+    if(d.returnValue!=='ok')return;
+    const e=Object.entries(cart);if(!e.length){toast('Escolha pelo menos um item');return}
+    const itens=e.map(([k,q])=>{const it=PI(k);return [it.n,q,it.p]});
+    const obs=$('#cartObs').value.trim().slice(0,300);
+    const ok=await send(itens,obs,'garcom');
+    if(ok){cart={};$('#cartObs').value='';updBar();history.state&&history.state.cv?history.back():closeCard()}
+  };
+  d.showModal();
+});
+$('#cardapioBtn').addEventListener('click',openCard);
+
 /* ---------- panel ---------- */
 let filt=ls.get('pda_setor','todos');
 function renderSetores(){
@@ -231,7 +309,8 @@ function tier(o){const a=Date.now()-o.criadoEm;return a<5*60000?'t1':a<10*60000?
 function ordCard(o){
   const adm=o.setor==='administracao';
   const age=(o.status==='entregue'?(o.entregueEm-o.criadoEm):(Date.now()-o.criadoEm));
-  const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}</li>`).join('')}</ul>`:'';
+  const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
+  const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)} · lançar na Meep</div>`:''}`:'';
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
   return `<div class="ord ${o.status==='entregue'||adm?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${o.status==='entregue'?'em ':''}${mins(age)}</span></div>
