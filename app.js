@@ -40,7 +40,7 @@ const VIEWS=['inicio','hospede','login','espera',...STAFFV];
 /* ---------- router ---------- */
 async function route(){
   const h=decodeURIComponent(location.hash.slice(1))||'inicio';
-  if(h==='sair'){await sb.auth.signOut();me=null;location.hash='painel';return}
+  if(h==='sair'){await pushOff();await sb.auth.signOut();me=null;location.hash='painel';return}
   const loc=LOCS.find(l=>l.id===h);
   let v=loc?'hospede':(VIEWS.includes(h)?h:'inicio');
   curLoc=loc||null;
@@ -54,7 +54,7 @@ async function route(){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
   $('#mode').textContent=v==='hospede'?'Pedido pelo celular':(me&&me.aprovado?'Equipe: '+me.nome:'');
   if(v==='hospede')renderGuest();
-  if(v==='painel')renderPanel();
+  if(v==='painel'){renderPanel();pushState();pushSync()}
   if(v==='relatorio')renderReport();
   if(v==='qrcodes')renderQR();
   if(v==='equipe')loadEquipe();
@@ -202,7 +202,7 @@ function renderSetores(){
   if(!me||me.papel!=='admin')delete opts.administracao;
   if(!opts[filt])filt='todos';
   $('#setores').innerHTML=Object.entries(opts).map(([k,v])=>`<button class="chip ${k===filt?'on':''}" data-s="${k}">${k==='administracao'?'Ouvidoria (privado)':v}</button>`).join('');
-  $('#setores').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filt=b.dataset.s;ls.set('pda_setor',filt);seen=null;renderPanel()}));
+  $('#setores').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filt=b.dataset.s;ls.set('pda_setor',filt);seen=null;renderPanel();pushSync()}));
 }
 let audio=null;
 $('#soundBtn').addEventListener('click',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep();$('#soundBtn').textContent='Som ativado';}catch(e){toast('Som indisponível neste navegador')}});
@@ -293,6 +293,51 @@ async function loadEquipe(){
     else{const ch=e==='bloquear'?{aprovado:false,papel:'equipe'}:{papel:e};({error}=await sb.from('equipe').update(ch).eq('user_id',u))}
     if(error)toast('Não salvou');loadEquipe()}));
 }
+
+/* ---------- avisos (web push) ---------- */
+const VAPID='BLKPoBc8o6seVPglRNg-2KZH25Zp176fp_1Ab2OQSGspsHP5Oc1M8nxZFxaXVBhuED5LqRWkEEgt_m1R924JyBE';
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+function pushHint(t){const el=$('#pushHint');el.textContent=t||'';el.classList.toggle('hidden',!t)}
+async function pushReg(){return navigator.serviceWorker.register('sw.js')}
+async function pushSave(sub){
+  const j=sub.toJSON();
+  const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,setor:filt,user_id:me.user_id},{onConflict:'endpoint'});
+  return !error;
+}
+async function pushState(){
+  if(!pushOk()||!me){$('#pushBtn').textContent='Ativar avisos no celular';return}
+  try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+    if(sub&&Notification.permission==='granted'){$('#pushBtn').textContent='Avisos ligados ✓';$('#pushBtn').classList.remove('pri')}
+    else{$('#pushBtn').textContent='Ativar avisos no celular';$('#pushBtn').classList.add('pri')}}catch(e){}
+}
+async function pushSync(){
+  if(!pushOk()||!me)return;
+  try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+    if(sub){await pushSave(sub);pushHint('Avisos ligados para: '+(filt==='todos'?'todos os setores da operação':filt==='administracao'?'ouvidoria':SETORES[filt])+'. Pode bloquear o celular.')}}catch(e){}
+}
+async function pushOff(){
+  try{if(!pushOk())return;const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+    if(sub){await sb.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}catch(e){}
+}
+$('#pushBtn').addEventListener('click',async()=>{
+  if(!pushOk()){
+    if(isIOS&&!standalone)pushHint('No iPhone: toque no botão Compartilhar (quadrado com seta) → "Adicionar à Tela de Início". Depois abra o app pelo ícone novo, entre de novo e toque em "Ativar avisos no celular".');
+    else pushHint('Este navegador não recebe avisos. No Android use o Chrome; no iPhone, iOS 16.4 ou mais novo.');
+    return}
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){pushHint('Os avisos foram bloqueados. Libere em Configurações do celular → Notificações → '+(standalone?'Pedidos PdA':'Chrome/Safari')+', e toque aqui de novo.');return}
+    const reg=await pushReg();await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+    if(!await pushSave(sub)){toast('Não consegui ligar os avisos. Tente de novo.');return}
+    await pushState();await pushSync();toast('Avisos ligados!');
+    reg.showNotification('Avisos ligados ✓',{body:'É assim que cada pedido novo vai tocar.',icon:'icon-192.png',vibrate:[300,120,300]});
+  }catch(e){toast('Não consegui ligar os avisos neste celular.');console.error(e)}
+});
 
 /* ---------- boot ---------- */
 setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date().toLocaleTimeString('pt-BR')},15000);

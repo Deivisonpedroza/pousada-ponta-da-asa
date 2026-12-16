@@ -6,6 +6,10 @@
 <title>Pousada Ponta da Asa · Pedidos</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#014553">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pedidos PdA">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -164,9 +168,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="bar" id="setores"></div>
   <div class="bar">
     <span class="small muted">Atendente: <b id="staffName"></b></span>
+    <button id="pushBtn" class="pri">Ativar avisos no celular</button>
     <button id="soundBtn">Ativar som de novo pedido</button>
     <span class="small muted" id="clock"></span>
   </div>
+  <p class="small muted hidden" id="pushHint" style="margin:0 0 10px"></p>
   <div class="cols">
     <div class="col"><h3><span id="hNovo">Novos</span> <span id="cNovo">0</span></h3><div id="lNovo"></div></div>
     <div class="col"><h3><span id="hAceito">Em atendimento</span> <span id="cAceito">0</span></h3><div id="lAceito"></div></div>
