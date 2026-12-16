@@ -144,6 +144,7 @@ function askPulse(after){
 function renderGuestHead(){$('#locName').textContent=curLoc.nome;$('#pulseBtn').textContent=pulse()||'Informar'}
 function renderGuest(){
   renderGuestHead();
+  $('#cardapioBtn').classList.toggle('hidden',curLoc.tipo==='chale');
   const secs=MENU.filter(s=>!s.tipos||s.tipos.includes(curLoc.tipo));
   const ok=x=>!x.tipos||x.tipos.includes(curLoc.tipo);
   $('#menu').innerHTML=secs.map(s=>`<div class="sec"><h3>${esc(s.sec)}</h3><div class="grid${s.setor==='garcom'?' g2':''}">${s.itens.filter(ok).map(i=>`<button class="item${s.setor==='garcom'?' hot':''}" data-k="${esc(s.setor+'|'+i.n)}"><b>${esc(i.n)}</b>${i.d?`<span class="small muted">${esc(i.d)}</span>`:''}</button>`).join('')}</div></div>`).join('');
