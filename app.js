@@ -125,7 +125,7 @@ function subscribe(){
   chan.on('postgres_changes',{event:'*',schema:'public',table:'pedidos'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,false);refresh()}});
   if(me.papel==='admin')chan.on('postgres_changes',{event:'*',schema:'public',table:'ouvidoria'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,true);refresh()}});
   chan.subscribe();
-  setInterval(()=>{if(me&&me.aprovado)loadOrders()},60000);
+  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data)me=data;loadOrders()}},60000);
 }
 function refresh(){checkNew();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
 
@@ -223,7 +223,7 @@ let seen=null;
 const inFilt=o=>filt==='todos'?OPS.includes(o.setor):o.setor===filt;
 function checkNew(){
   const ids=Object.values(ORD).filter(o=>o.status==='novo'&&inFilt(o)).map(o=>o.id);
-  if(seen&&ids.some(i=>!seen.has(i))){beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+  if(seen&&me&&me.em_servico!==false&&ids.some(i=>!seen.has(i))){beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
   seen=new Set(ids);
 }
 function tier(o){const a=Date.now()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
@@ -238,6 +238,7 @@ function ordCard(o){
 }
 function renderPanel(){
   renderSetores();
+  $('#folgaAviso').classList.toggle('hidden',!(me&&me.em_servico===false));
   const t0=startToday();const isAdm=filt==='administracao';
   const all=Object.values(ORD).filter(o=>(isAdm||o.criadoEm>=t0)&&inFilt(o));
   $('#hNovo').textContent=isAdm?'Abertas':'Novos';$('#hAceito').textContent=isAdm?'Em análise':'Em atendimento';$('#hEntregue').textContent=isAdm?'Resolvidas (30 dias)':'Entregues hoje';
@@ -297,12 +298,16 @@ function renderQR(){
 async function loadEquipe(){
   if(!me||me.papel!=='admin'){$('#eqRows').innerHTML='<tr><td colspan="4">Só o administrador vê esta tela.</td></tr>';return}
   const {data}=await sb.from('equipe').select('*').order('criado_em');
-  $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.user_id===me.user_id?'Você':
+  const ap=(data||[]).filter(r=>r.aprovado);const on=ap.filter(r=>r.em_servico!==false);
+  $('#eqResumo').textContent=`· ${on.length} de ${ap.length} de plantão agora`+(on.length?': '+on.map(r=>r.nome).join(', '):'');
+  $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.aprovado?(r.em_servico!==false?`<button class="sea" data-e="folga" data-u="${esc(r.user_id)}">De plantão ✓</button>`:`<button data-e="plantao" data-u="${esc(r.user_id)}">Folga</button>`):'—'}</td><td>${r.user_id===me.user_id?'Você':
     (r.aprovado?`<button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:`<button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
   $('#eqRows').querySelectorAll('[data-e]').forEach(b=>b.addEventListener('click',async()=>{
     const u=b.dataset.u,e=b.dataset.e;let error;
     if(e==='aprovar')({error}=await sb.rpc('aprovar_membro',{u}));
+    else if(e==='folga'||e==='plantao')({error}=await sb.from('equipe').update({em_servico:e==='plantao'}).eq('user_id',u));
     else{const ch=e==='bloquear'?{aprovado:false,papel:'equipe'}:{papel:e};({error}=await sb.from('equipe').update(ch).eq('user_id',u))}
+    if(!error&&u===me.user_id&&(e==='folga'||e==='plantao'))me.em_servico=e==='plantao';
     if(error)toast('Não salvou');loadEquipe()}));
 }
 

@@ -34,10 +34,11 @@ Deno.serve(async (req) => {
     ready = true;
   }
 
-  // Quem recebe: equipe aprovada; ouvidoria só administradores.
-  const { data: equipe } = await db.from("equipe").select("user_id,papel,aprovado").eq("aprovado", true);
+  // Quem recebe: equipe aprovada e de plantão; ouvidoria só administradores (sempre).
+  const { data: equipe } = await db.from("equipe").select("user_id,papel,aprovado,em_servico").eq("aprovado", true);
   const ok = new Set((equipe ?? [])
-    .filter((e: { papel: string }) => tabela === "pedidos" || e.papel === "admin")
+    .filter((e: { papel: string; em_servico: boolean }) =>
+      tabela === "pedidos" ? e.em_servico !== false : e.papel === "admin")
     .map((e: { user_id: string }) => e.user_id));
   const setores = tabela === "pedidos" ? ["todos", row.setor] : ["todos", "administracao"];
   const { data: subs } = await db.from("push_subs").select("*").in("setor", setores);
