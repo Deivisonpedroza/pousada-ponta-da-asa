@@ -13,7 +13,7 @@ const SETLBL={garcom:'Garçom',governanca:'Governança',manutencao:'Manutenção
 const OPS=['garcom','governanca','manutencao','recepcao'];
 const MENU=[
   {sec:'Bebidas',setor:'garcom',itens:['Cerveja long neck','Água mineral','Refrigerante','Água de coco','Caipirinha','Suco natural']},
-  {sec:'Alimentos',setor:'garcom',itens:['Porção de peixe','Batata frita','Petisco do dia','Pedir o cardápio','Fechar conta da pulseira','Balde de gelo']},
+  {sec:'Alimentos',setor:'garcom',itens:['Porção de peixe','Batata frita','Petisco do dia','Pedir o cardápio','Fechar a conta','Balde de gelo']},
   {sec:'Toalhas e piscina',setor:'governanca',itens:['Toalha de piscina','Toalha de praia','Toalha de banho','Mais cadeiras ou espreguiçadeira']},
   {sec:'Chalé e limpeza',setor:'governanca',tipos:['chale'],itens:['Limpeza do chalé','Papel higiênico','Abastecer frigobar','Travesseiro extra']},
   {sec:'Problema técnico no chalé',setor:'manutencao',tipos:['chale'],itens:['Ar-condicionado','Chuveiro ou água quente','Energia ou tomada','TV','Wi‑Fi','Vazamento','Fechadura ou porta']},
@@ -29,7 +29,7 @@ const hhmm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-d
 const startToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
-const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||''});
+const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||''});
 
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
@@ -125,7 +125,7 @@ function refresh(){checkNew();if(curView==='painel')renderPanel();if(curView==='
 
 /* ---------- guest ---------- */
 let cart={};
-const pulse=()=>ls.get('pda_pulseira','');
+const pulse=()=>ls.get('pda_nome','');
 const myIds=()=>{try{return JSON.parse(ls.get('pda_meus','[]'))}catch(e){return[]}};
 let mine={};// id -> {resumo,localNome,criadoEm,status,atendente}
 try{mine=JSON.parse(ls.get('pda_meus_det','{}'))}catch(e){mine={}}
@@ -133,7 +133,7 @@ function saveMine(){const t0=startToday();for(const k in mine)if(mine[k].criadoE
 function askPulse(after){
   $('#pulseIn').value=pulse();
   const d=$('#dlg');
-  d.onclose=()=>{if(d.returnValue==='ok'){const v=$('#pulseIn').value.trim().replace(/\D/g,'').slice(0,8);if(v){ls.set('pda_pulseira',v);renderGuestHead();after&&after()}}};
+  d.onclose=()=>{if(d.returnValue==='ok'){const v=$('#pulseIn').value.trim().replace(/\s+/g,' ').split(' ')[0].slice(0,30);if(v){ls.set('pda_nome',v);renderGuestHead();after&&after()}}};
   d.showModal();
 }
 function renderGuestHead(){$('#locName').textContent=curLoc.nome;$('#pulseBtn').textContent=pulse()||'Informar'}
@@ -154,7 +154,7 @@ async function send(itens,obs){
     const groups={};
     itens.forEach(([n,q])=>{const s=ITEMSETOR[n]||'garcom';(groups[s]=groups[s]||[]).push({n,q})});
     if(obs&&!itens.length)groups.recepcao=[];
-    const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,pulseira:pulse(),setor:s,itens:groups[s],obs:obs||''}));
+    const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:obs||''}));
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){toast('Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return}
     rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''});
@@ -172,7 +172,7 @@ $('#ouvBtn').addEventListener('click',()=>{
   if(!pulse()){askPulse(()=>$('#ouvBtn').click());return}
   renderOT();$('#ouvTxt').value='';const d=$('#ouvDlg');
   d.onclose=async()=>{const t=$('#ouvTxt').value.trim().slice(0,600);if(d.returnValue!=='ok'||!t)return;
-    const r={id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,pulseira:pulse(),categoria:otipo,obs:t};
+    const r={id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),categoria:otipo,obs:t};
     const {error}=await sb.from('ouvidoria').insert(r);
     if(error){toast('Não foi possível enviar. Tente de novo.');return}
     mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''};saveMine();renderMine();
@@ -222,7 +222,7 @@ function ordCard(o){
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
   return `<div class="ord ${o.status==='entregue'||adm?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${o.status==='entregue'?'em ':''}${mins(age)}</span></div>
-  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}Pulseira ${esc(o.pulseira)} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${items}${o.obs?`<div><i>“${esc(o.obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
+  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||(o.pulseira?'Pulseira '+o.pulseira:'Sem nome'))} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${items}${o.obs?`<div><i>“${esc(o.obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
   renderSetores();
