@@ -55,6 +55,11 @@ main{max-width:1240px;margin:auto;padding:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:12px;min-height:84px;position:relative}
 .item b{font-weight:600}
+.g2{grid-template-columns:1fr 1fr}
+.item.hot{background:var(--coral);color:#014553;border-color:var(--coral);min-height:96px;justify-content:center}
+.item.hot b{font-size:19px}
+.item.hot .muted{color:#014553;opacity:.8}
+.item:disabled{opacity:.5}
 .item .q{position:absolute;top:8px;right:8px;background:var(--coral);color:#014553;border-radius:99px;min-width:26px;height:26px;display:grid;place-items:center;font-size:14px;font-weight:700}
 .cart{position:sticky;bottom:0;background:var(--bg);padding:12px 0;border-top:1px solid var(--line);margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}
 .cart button{flex:1}
@@ -131,11 +136,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div><div class="small" style="opacity:.85">Você está em</div><h2 id="locName">—</h2></div>
     <div style="text-align:right"><div class="small" style="opacity:.85">Seu nome</div><button id="pulseBtn" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)">—</button></div>
   </div>
-  <button class="pri big" id="callBtn">Chamar o garçom aqui</button>
+  <p class="small muted" style="margin:12px 0 0">Toque no que precisa. O pedido chega na hora para a equipe certa.</p>
   <div id="menu"></div>
-  <div class="sec"><h3>Observação ou recado</h3><p class="small muted" style="margin:0 0 6px">Com itens escolhidos, vai junto do pedido. Sozinho, vai como recado para a recepção.</p><textarea id="obs" rows="2" maxlength="300" placeholder="Ex.: sem gelo · Recado: vamos sair às 15h, guardar nossa mesa"></textarea></div>
   <div class="sec"><h3>Ouvidoria</h3><button id="ouvBtn" style="width:100%;text-align:left"><b>Falar com a administração</b><br><span class="small muted">Reclamação, sugestão ou elogio. Privado: a equipe do salão não vê.</span></button></div>
-  <div class="cart"><button id="clearBtn">Limpar</button><button class="pri" id="sendBtn">Enviar pedido</button></div>
   <h3 style="margin-top:18px;font-size:17px">Seus pedidos de hoje</h3>
   <div class="mine" id="mine"><p class="muted">Nenhum pedido ainda.</p></div>
   <p class="small muted" style="margin-top:20px">Guardamos só o local, seu primeiro nome e o pedido, para atender você. Não pedimos sobrenome nem telefone.</p>
@@ -211,6 +214,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <p class="muted small" style="margin-top:0">Para o garçom saber quem chamar. Pedimos só uma vez.</p>
   <input id="pulseIn" autocomplete="given-name" autocapitalize="words" maxlength="30" placeholder="Ex.: Ana">
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Salvar</button></div>
+</form></dialog>
+
+<dialog id="txtDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px" id="txtTitle">Escreva</h3>
+  <textarea id="txtIn" rows="3" maxlength="300" placeholder="Conte o que precisa"></textarea>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Enviar</button></div>
 </form></dialog>
 
 <dialog id="ouvDlg"><form method="dialog">

@@ -12,13 +12,13 @@ const SETORES={garcom:'Garçom e bar',governanca:'Governança',manutencao:'Manut
 const SETLBL={garcom:'Garçom',governanca:'Governança',manutencao:'Manutenção',recepcao:'Recepção'};
 const OPS=['garcom','governanca','manutencao','recepcao'];
 const MENU=[
-  {sec:'Bebidas',setor:'garcom',itens:['Cerveja long neck','Água mineral','Refrigerante','Água de coco','Caipirinha','Suco natural']},
-  {sec:'Alimentos',setor:'garcom',itens:['Porção de peixe','Batata frita','Petisco do dia','Pedir o cardápio','Fechar a conta','Balde de gelo']},
-  {sec:'Toalhas e piscina',setor:'governanca',itens:['Toalha de piscina','Toalha de praia','Toalha de banho','Mais cadeiras ou espreguiçadeira']},
-  {sec:'Chalé e limpeza',setor:'governanca',tipos:['chale'],itens:['Limpeza do chalé','Papel higiênico','Abastecer frigobar','Travesseiro extra']},
-  {sec:'Problema técnico no chalé',setor:'manutencao',tipos:['chale'],itens:['Ar-condicionado','Chuveiro ou água quente','Energia ou tomada','TV','Wi‑Fi','Vazamento','Fechadura ou porta']},
+  {sec:'Chamar garçom',setor:'garcom',itens:[{n:'Quero pedir',d:'O garçom vem anotar'},{n:'Fechar a conta',d:'O garçom traz a conta'}]},
+  {sec:'Governança',setor:'governanca',itens:[{n:'Toalha de piscina',d:'Levamos até você'},{n:'Arrumar o quarto',d:'Limpeza do chalé',tipos:['chale']},{n:'Outros pedidos',d:'Escreva o que precisa',w:1}]},
+  {sec:'Manutenção',setor:'manutencao',tipos:['chale'],itens:[{n:'Ar-condicionado'},{n:'Chuveiro'},{n:'Energia'},{n:'TV e Wi‑Fi'},{n:'Outros',d:'Escreva o problema',w:1}]},
+  {sec:'Recepção',setor:'recepcao',itens:[{n:'Deixar recado',d:'Escreva sua mensagem',w:1,recado:1}]},
 ];
-const ITEMSETOR={};MENU.forEach(s=>s.itens.forEach(i=>ITEMSETOR[i]=s.setor));ITEMSETOR['Chamar garçom']='garcom';
+const ITEMSETOR={};MENU.forEach(s=>s.itens.forEach(i=>{ITEMSETOR[i.n]=s.setor}));ITEMSETOR['Chamar garçom']='garcom';
+const MITEM={};MENU.forEach(s=>s.itens.forEach(i=>MITEM[s.setor+'|'+i.n]={...i,setor:s.setor,sec:s.sec}));
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -124,7 +124,6 @@ function subscribe(){
 function refresh(){checkNew();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
 
 /* ---------- guest ---------- */
-let cart={};
 const pulse=()=>ls.get('pda_nome','');
 const myIds=()=>{try{return JSON.parse(ls.get('pda_meus','[]'))}catch(e){return[]}};
 let mine={};// id -> {resumo,localNome,criadoEm,status,atendente}
@@ -140,12 +139,22 @@ function renderGuestHead(){$('#locName').textContent=curLoc.nome;$('#pulseBtn').
 function renderGuest(){
   renderGuestHead();
   const secs=MENU.filter(s=>!s.tipos||s.tipos.includes(curLoc.tipo));
-  $('#menu').innerHTML=secs.map(s=>`<div class="sec"><h3>${esc(s.sec)}</h3><div class="grid">${s.itens.map(i=>`<button class="item" data-i="${esc(i)}"><b>${esc(i)}</b><span class="small muted">${SETLBL[s.setor]}</span>${cart[i]?`<span class="q">${cart[i]}</span>`:''}</button>`).join('')}</div></div>`).join('');
-  $('#menu').querySelectorAll('.item').forEach(b=>b.addEventListener('click',()=>{const i=b.dataset.i;cart[i]=Math.min(20,(cart[i]||0)+1);renderGuest()}));
-  updCart();renderMine();pollMine();
+  const ok=x=>!x.tipos||x.tipos.includes(curLoc.tipo);
+  $('#menu').innerHTML=secs.map(s=>`<div class="sec"><h3>${esc(s.sec)}</h3><div class="grid${s.setor==='garcom'?' g2':''}">${s.itens.filter(ok).map(i=>`<button class="item${s.setor==='garcom'?' hot':''}" data-k="${esc(s.setor+'|'+i.n)}"><b>${esc(i.n)}</b>${i.d?`<span class="small muted">${esc(i.d)}</span>`:''}</button>`).join('')}</div></div>`).join('');
+  $('#menu').querySelectorAll('.item').forEach(b=>b.addEventListener('click',()=>tap(MITEM[b.dataset.k],b)));
+  renderMine();pollMine();
   if(!pulse())setTimeout(()=>askPulse(),300);
 }
-function updCart(){const n=Object.values(cart).reduce((a,b)=>a+b,0);$('#sendBtn').textContent=n?`Enviar pedido (${n} ${n>1?'itens':'item'})`:'Enviar pedido'}
+function tap(it,btn){
+  if(!it)return;
+  if(!pulse()){askPulse(()=>tap(it,btn));return}
+  if(!it.w){btn&&(btn.disabled=true,setTimeout(()=>btn.disabled=false,3000));send([[it.n,1]],'');return}
+  $('#txtTitle').textContent=it.recado?'Recado para a recepção':it.sec+': '+it.n;
+  $('#txtIn').value='';const d=$('#txtDlg');
+  d.onclose=()=>{const t=$('#txtIn').value.trim().slice(0,300);if(d.returnValue!=='ok')return;if(!t){toast('Escreva o que precisa');return}
+    it.recado?send([],t):send([[it.n,1]],t)};
+  d.showModal();setTimeout(()=>$('#txtIn').focus(),50);
+}
 let sending=false;
 async function send(itens,obs){
   if(!pulse()){askPulse(()=>send(itens,obs));return}
@@ -158,13 +167,10 @@ async function send(itens,obs){
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){toast('Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return}
     rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''});
-    saveMine();cart={};$('#obs').value='';renderGuest();
+    saveMine();renderMine();
     toast(rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
   }finally{sending=false}
 }
-$('#sendBtn').addEventListener('click',()=>{const it=Object.entries(cart);const obs=$('#obs').value.trim().slice(0,300);if(!it.length&&!obs){toast('Escolha um item ou escreva o recado');return}send(it,obs)});
-$('#callBtn').addEventListener('click',()=>send([['Chamar garçom',1]],''));
-$('#clearBtn').addEventListener('click',()=>{cart={};renderGuest()});
 $('#pulseBtn').addEventListener('click',()=>askPulse());
 const OTIPOS=['Reclamação','Sugestão','Elogio'];let otipo='Reclamação';
 function renderOT(){$('#ouvTipos').innerHTML=OTIPOS.map(t=>`<button type="button" class="chip ${t===otipo?'on':''}" data-t="${t}">${t}</button>`).join('');$('#ouvTipos').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{otipo=b.dataset.t;renderOT()}))}
