@@ -42,7 +42,7 @@ const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
 let curLoc=null;let curView='inicio';
 const STAFFV=['painel','relatorio','chales','qrcodes','equipe'];
-const INSTAGRAM='';// ex.: 'pontadaasa' (sem @)
+const INSTAGRAM='pontadaasapousada';// ex.: 'pontadaasa' (sem @)
 const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
 /* ---------- router ---------- */
