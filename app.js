@@ -41,7 +41,8 @@ const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
 let curLoc=null;let curView='inicio';
-const STAFFV=['painel','relatorio','qrcodes','equipe'];
+const STAFFV=['painel','relatorio','chales','qrcodes','equipe'];
+const INSTAGRAM='';// ex.: 'pontadaasa' (sem @)
 const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
 /* ---------- router ---------- */
@@ -66,6 +67,7 @@ async function route(){
   if(v==='painel'){renderPanel();pushState();pushSync()}
   if(v==='relatorio')renderReport();
   if(v==='qrcodes')renderQR();
+  if(v==='chales')loadChales();
   if(v==='equipe')loadEquipe();
   if(v==='instalar')renderInstalar();
   window.scrollTo(0,0);
@@ -149,6 +151,9 @@ function renderGuestHead(){$('#locName').textContent=curLoc.nome;$('#pulseBtn').
 function renderGuest(){
   renderGuestHead();
   closeCard();
+  if(INSTAGRAM){$('#instaBtn').href='https://instagram.com/'+INSTAGRAM;$('#instaTxt').textContent='Poste suas fotos e marque @'+INSTAGRAM;$('#instaBtn').classList.remove('hidden')}
+  $('#semEstadia').classList.add('hidden');$('#guestBody').classList.remove('hidden');
+  if(curLoc.tipo==='chale'){const l=curLoc;sb.rpc('chale_ativo',{l:l.id}).then(({data,error})=>{if(curLoc!==l||error)return;$('#semEstadia').classList.toggle('hidden',!!data);$('#guestBody').classList.toggle('hidden',!data)})}
   $('#cardapioBtn').classList.toggle('hidden',curLoc.tipo==='chale');
   const secs=MENU.filter(s=>!s.tipos||s.tipos.includes(curLoc.tipo));
   const ok=x=>!x.tipos||x.tipos.includes(curLoc.tipo);
@@ -177,7 +182,7 @@ async function send(itens,obs,forceSetor){
     if(obs&&!itens.length)groups.recepcao=[];
     const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:obs||''}));
     const {error}=await sb.from('pedidos').insert(rows);
-    if(error){toast('Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return false}
+    if(error){const m=String(error.message||'');toast(m.includes('sem_estadia')?'Este chalé está sem hospedagem ativa. Fale com a recepção.':m.includes('limite_envios')?'Muitos pedidos seguidos. Espere um minuto.':'Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return false}
     rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''});
     saveMine();renderMine();
     toast(rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
@@ -193,7 +198,7 @@ $('#ouvBtn').addEventListener('click',()=>{
   d.onclose=async()=>{const t=$('#ouvTxt').value.trim().slice(0,600);if(d.returnValue!=='ok'||!t)return;
     const r={id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),categoria:otipo,obs:t};
     const {error}=await sb.from('ouvidoria').insert(r);
-    if(error){toast('Não foi possível enviar. Tente de novo.');return}
+    if(error){const m=String(error.message||'');toast(m.includes('sem_estadia')?'Este chalé está sem hospedagem ativa. Fale com a recepção.':m.includes('limite_envios')?'Muitas mensagens seguidas. Espere alguns minutos.':'Não foi possível enviar. Tente de novo.');return}
     mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''};saveMine();renderMine();
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
@@ -462,6 +467,37 @@ async function gerarAcesso(body,nome){
   $('#acNome').textContent=nome;$('#acCod').textContent=fmtCod(r.codigo);
   $('#acessoDlg').showModal();loadEquipe();
 }
+
+
+/* ---------- chalés: hospedagem ativa ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const toLocalInput=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtData=d=>d.toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+async function loadChales(){
+  const {data,error}=await sb.from('estadias').select('*');
+  if(error){$('#chRows').innerHTML='<p class="muted">Não carregou. Recarregue a página.</p>';return}
+  const E=Object.fromEntries((data||[]).map(r=>[r.local,r]));const agora=new Date();
+  $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>agora;
+    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}`:'Sem hóspede: QR desligado'}</div></div>
+    <div class="acts">${on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
+  $('#chRows').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>acaoChale(b.dataset.a,b.dataset.l,E[b.dataset.l])));
+}
+async function acaoChale(a,l,e){
+  const nome=LOCS.find(x=>x.id===l).nome;
+  if(a==='sair'){if(!confirmar(`Encerrar a hospedagem do ${nome}? O QR do chalé desliga na hora.`))return;
+    const {error}=await sb.from('estadias').upsert({local:l,ate:new Date().toISOString(),hospede:null,atualizado_por:me.user_id,atualizado_em:new Date().toISOString()});
+    if(error)toast('Não salvou');loadChales();return}
+  let d;if(e&&e.ate&&new Date(e.ate)>new Date())d=new Date(e.ate);else{d=new Date();d.setDate(d.getDate()+1);d.setHours(12,0,0,0)}
+  $('#ciNome').textContent=nome;$('#ciAte').value=toLocalInput(d);$('#ciHosp').value=a==='mudar'&&e?e.hospede||'':'';
+  const dlg=$('#ciDlg');
+  dlg.onclose=async()=>{if(dlg.returnValue!=='ok')return;const ate=new Date($('#ciAte').value);
+    if(isNaN(ate)||ate<=new Date()){toast('O check-out tem que ser depois de agora');return}
+    if(ate-new Date()>60*864e5){toast('Máximo de 60 dias');return}
+    const {error}=await sb.from('estadias').upsert({local:l,ate:ate.toISOString(),hospede:$('#ciHosp').value.trim().slice(0,40)||null,atualizado_por:me.user_id,atualizado_em:new Date().toISOString()});
+    toast(error?'Não salvou':'Check-in feito. O QR do chalé está ligado.');loadChales()};
+  dlg.showModal();
+}
+function confirmar(t){return window.confirm(t)}
 
 /* ---------- avisos (web push) ---------- */
 const VAPID='BLKPoBc8o6seVPglRNg-2KZH25Zp176fp_1Ab2OQSGspsHP5Oc1M8nxZFxaXVBhuED5LqRWkEEgt_m1R924JyBE';

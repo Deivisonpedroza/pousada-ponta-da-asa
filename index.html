@@ -131,6 +131,9 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 .inst p{margin:6px 0;font-size:17px}
 .inst-big{width:100%;min-height:60px;font-size:20px}
 .inst-cod{font-family:Sora;font-size:34px;letter-spacing:5px;font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0}
+.ch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:14px;padding:12px}
+.ch.on{border-left-color:var(--ok)}
+.ch .acts{display:flex;gap:8px;flex-wrap:wrap}
 dialog{border:0;border-radius:18px;padding:20px;max-width:420px;width:calc(100% - 32px);background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;max-width:90vw}
@@ -144,6 +147,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <nav id="nav" class="hidden">
     <a href="#painel">Painel</a>
     <a href="#relatorio">Relatório</a>
+    <a href="#chales">Chalés</a>
     <a href="#qrcodes">QR codes</a>
     <a href="#equipe" id="navEquipe" class="hidden">Equipe</a>
     <a href="#sair" id="navSair">Sair</a>
@@ -166,10 +170,17 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div><div class="small" style="opacity:.85">Você está em</div><h2 id="locName">—</h2></div>
     <div style="text-align:right"><div class="small" style="opacity:.85">Seu nome</div><button id="pulseBtn" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)">—</button></div>
   </div>
+  <div id="semEstadia" class="card hidden" style="margin-top:12px;border-color:var(--warn)"><b style="font-size:18px">Este chalé está sem hospedagem ativa.</b><p class="muted" style="margin:6px 0 0">Os pedidos pelo celular funcionam só durante a sua estadia. Se você está hospedado aqui, fale com a recepção.</p></div>
+  <div id="guestBody">
   <div class="card" role="note" style="margin-top:12px;border-color:var(--coral);display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="font-size:22px">⌚</span><b>Esteja sempre com sua pulseira no pulso.</b></div>
   <button id="cardapioBtn" class="item hot" style="width:100%;margin-top:12px;min-height:80px"><b>Fazer pedido pelo cardápio</b><span class="small">Escolha aqui. O garçom já chega com seu pedido.</span></button>  <p class="small muted" style="margin:12px 0 0">Toque no que precisa. O pedido chega na hora para a equipe certa.</p>
   <div id="menu"></div>
   <div class="sec"><h3>Ouvidoria</h3><button id="ouvBtn" style="width:100%;text-align:left"><b>Falar com a administração</b><br><span class="small muted">Reclamação, sugestão ou elogio. Privado: a equipe do salão não vê.</span></button></div>
+  </div>
+  <div class="sec"><h3>Gostou da Ponta da Asa?</h3><div class="grid g2">
+    <a class="item" id="googleBtn" href="https://search.google.com/local/writereview?placeid=ChIJs4NI3GhpBAcRWlF68Vktn_s" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><b>⭐ Avaliar no Google</b><span class="small muted">Leva 1 minuto e ajuda muito a pousada.</span></a>
+    <a class="item hidden" id="instaBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><b>📸 Instagram</b><span class="small muted" id="instaTxt">Poste suas fotos e marque a gente.</span></a>
+  </div></div>
   <h3 style="margin-top:18px;font-size:17px">Seus pedidos de hoje</h3>
   <div class="mine" id="mine"><p class="muted">Nenhum pedido ainda.</p></div>
   <p class="small muted" style="margin-top:20px">Guardamos só o local, seu primeiro nome e o pedido, para atender você. Não pedimos sobrenome nem telefone.</p>
@@ -268,6 +279,21 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="qrs" id="qrs"></div>
 </section>
 
+<section id="v-chales" class="hidden">
+  <h2 style="font-size:28px;margin:8px 0">Chalés ocupados</h2>
+  <p class="muted">O QR do chalé só funciona enquanto o chalé tem hospedagem ativa. Faça o <b>check-in</b> quando o hóspede chegar. No horário do check-out, o acesso desliga sozinho.</p>
+  <div id="chRows" class="rows" style="gap:10px"></div>
+</section>
+
+<dialog id="ciDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:4px">Check-in · <span id="ciNome"></span></h3>
+  <label class="small muted" for="ciHosp">Nome do hóspede (opcional)</label>
+  <input id="ciHosp" maxlength="40" placeholder="Ex.: Família Souza" style="margin-bottom:10px">
+  <label class="small muted" for="ciAte">Check-out (dia e hora)</label>
+  <input id="ciAte" type="datetime-local" required>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Salvar</button></div>
+</form></dialog>
+
 <section id="v-equipe" class="hidden">
   <h2 style="font-size:28px;margin:8px 0">Equipe</h2>
   <p class="muted">Cadastre cada funcionário aqui e mostre o QR de acesso no seu celular. Celular perdido ou trocado: use <b>Novo acesso</b>. Saiu da pousada: <b>Bloquear</b>.</p>
@@ -332,6 +358,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261217a"></script>
+<script src="app.js?v=20261217b"></script>
 </body>
 </html>
