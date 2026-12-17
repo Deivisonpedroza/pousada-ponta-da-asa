@@ -42,15 +42,17 @@ const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
 let curLoc=null;let curView='inicio';
 const STAFFV=['painel','relatorio','qrcodes','equipe'];
-const VIEWS=['inicio','hospede','login','espera',...STAFFV];
+const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
 /* ---------- router ---------- */
 async function route(){
   const h=decodeURIComponent(location.hash.slice(1)).split('/')[0]||'inicio';
+  if(h==='entrar'){const c=decodeURIComponent(location.hash.slice(1)).split('/')[1]||'';return entrarCodigo(c,true)}
   if(h==='sair'){await pushOff();await sb.auth.signOut();me=null;location.hash='painel';return}
   const loc=LOCS.find(l=>l.id===h);
   let v=loc?'hospede':(VIEWS.includes(h)?h:'inicio');
   curLoc=loc||null;
+  if(v==='instalar'&&!(me&&me.aprovado)){v=await ensureStaff()||'instalar';if(v==='painel')v='instalar'}
   if(STAFFV.includes(v)){
     if(!me||!me.aprovado)v=await ensureStaff()||v;
   }
@@ -65,6 +67,7 @@ async function route(){
   if(v==='relatorio')renderReport();
   if(v==='qrcodes')renderQR();
   if(v==='equipe')loadEquipe();
+  if(v==='instalar')renderInstalar();
   window.scrollTo(0,0);
 }
 addEventListener('hashchange',route);
@@ -380,15 +383,84 @@ async function loadEquipe(){
   const {data}=await sb.from('equipe').select('*').order('criado_em');
   const ap=(data||[]).filter(r=>r.aprovado);const on=ap.filter(r=>r.em_servico!==false);
   $('#eqResumo').textContent=`· ${on.length} de ${ap.length} de plantão agora`+(on.length?': '+on.map(r=>r.nome).join(', '):'');
-  $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.aprovado?(r.em_servico!==false?`<button class="sea" data-e="folga" data-u="${esc(r.user_id)}">De plantão ✓</button>`:`<button data-e="plantao" data-u="${esc(r.user_id)}">Folga</button>`):'—'}</td><td>${r.user_id===me.user_id?'Você':
-    (r.aprovado?`<button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:`<button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
+  $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${/^equipe-/.test(r.email)?'<span class="muted">acesso por código</span>':esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.aprovado?(r.em_servico!==false?`<button class="sea" data-e="folga" data-u="${esc(r.user_id)}">De plantão ✓</button>`:`<button data-e="plantao" data-u="${esc(r.user_id)}">Folga</button>`):'—'}</td><td>${r.user_id===me.user_id?'Você':
+    (r.aprovado?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Novo acesso</button> <button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:`<button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
   $('#eqRows').querySelectorAll('[data-e]').forEach(b=>b.addEventListener('click',async()=>{
     const u=b.dataset.u,e=b.dataset.e;let error;
+    if(e==='acesso'){await gerarAcesso({user_id:u},b.dataset.n);return}
     if(e==='aprovar')({error}=await sb.rpc('aprovar_membro',{u}));
     else if(e==='folga'||e==='plantao')({error}=await sb.from('equipe').update({em_servico:e==='plantao'}).eq('user_id',u));
     else{const ch=e==='bloquear'?{aprovado:false,papel:'equipe'}:{papel:e};({error}=await sb.from('equipe').update(ch).eq('user_id',u))}
     if(!error&&u===me.user_id&&(e==='folga'||e==='plantao'))me.em_servico=e==='plantao';
     if(error)toast('Não salvou');loadEquipe()}));
+}
+
+
+/* ---------- acesso por código ---------- */
+const fmtCod=c=>c.slice(0,4)+' '+c.slice(4);
+async function fnAcesso(body,auth){
+  const r=await fetch(SB_URL+'/functions/v1/acesso',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify(body)});
+  let j={};try{j=await r.json()}catch(_){}return {ok:r.ok,status:r.status,...j};
+}
+async function entrarCodigo(cod,viaLink){
+  cod=String(cod).replace(/\D/g,'');
+  // iPhone fora do app instalado: não gastar o código aqui (o app instalado não enxerga este login)
+  if(viaLink&&isIOS&&!standalone){ls.set('pda_cod_ios',cod);history.replaceState(null,'','#instalar');me=null;showView('instalar');renderInstalar(cod);return}
+  if(cod.length!==8){codMsg('O código tem 8 números. Confira e tente de novo.');if(viaLink)location.hash='login';return}
+  codMsg('Entrando…');
+  const r=await fnAcesso({acao:'entrar',codigo:cod});
+  if(!r.ok||!r.token_hash){
+    codMsg(r.status===429?'Muitas tentativas. Espere 10 minutos.':r.erro==='bloqueado_membro'?'Seu acesso está bloqueado. Fale com o administrador.':'Código errado, vencido ou já usado. Peça um novo ao administrador.');
+    if(viaLink)history.replaceState(null,'','#login'),showView('login');return;
+  }
+  await sb.auth.signOut().catch(()=>{});
+  const {error}=await sb.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'});
+  if(error){codMsg('Não deu certo. Peça um novo código ao administrador.');return}
+  ls.set('pda_cod_ios','');me=null;
+  location.hash=standalone?'painel':'instalar';
+}
+function codMsg(t){const el=$('#codMsg');if(el)el.textContent=t}
+function showView(v){curView=v;VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));$('#nav').classList.add('hidden')}
+$('#codForm').addEventListener('submit',e=>{e.preventDefault();entrarCodigo($('#codIn').value,false)});
+$('#codIn').addEventListener('input',e=>{const d=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=d.length>4?d.slice(0,4)+' '+d.slice(4):d});
+
+let bip=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;if(curView==='instalar')renderInstalar()});
+addEventListener('appinstalled',()=>{bip=null;ls.set('pda_instalado','1');if(curView==='instalar')renderInstalar()});
+function renderInstalar(codIOS){
+  $('#instNome').textContent=me&&me.nome?me.nome.split(' ')[0]:'equipe';
+  const done=standalone||ls.get('pda_instalado','')==='1';
+  const c=codIOS||ls.get('pda_cod_ios','');
+  $('#instOk').classList.toggle('hidden',!done);
+  $('#instAndroid').classList.toggle('hidden',done||isIOS||!bip);
+  $('#instManual').classList.toggle('hidden',done||isIOS||!!bip);
+  $('#instIOS').classList.toggle('hidden',done||!isIOS);
+  $('#instCod').textContent=c?fmtCod(c):'(peça o código ao administrador)';
+  const logado=!!(me&&me.aprovado);
+  $('#inst2').classList.toggle('hidden',!logado||(isIOS&&!standalone));
+  $('#instFim').classList.toggle('hidden',!logado);
+  if(logado)pushState().then(()=>{$('#instPush').textContent=$('#pushBtn').textContent.includes('✓')?'🔔 Avisos ligados ✓':'🔔 Ligar avisos'});
+}
+$('#instBtn').addEventListener('click',async()=>{if(!bip)return;bip.prompt();const r=await bip.userChoice;bip=null;if(r.outcome==='accepted')ls.set('pda_instalado','1');renderInstalar()});
+$('#instPush').addEventListener('click',()=>{$('#pushBtn').click();setTimeout(renderInstalar,2500)});
+$('#instFim').addEventListener('click',()=>{location.hash='painel'});
+
+$('#eqNovo').addEventListener('click',()=>{
+  $('#txtTitle').textContent='Nome do funcionário';$('#txtIn').value='';$('#txtIn').placeholder='Ex.: Maria (cozinha)';
+  const d=$('#txtDlg');const btn=d.querySelector('button.pri');const old=btn.textContent;btn.textContent='Cadastrar';
+  d.onclose=async()=>{btn.textContent=old;$('#txtIn').placeholder='Conte o que precisa';if(d.returnValue!=='ok')return;
+    const nome=$('#txtIn').value.trim().slice(0,30);if(!nome)return;await gerarAcesso({nome},nome)};
+  d.showModal();
+});
+async function gerarAcesso(body,nome){
+  const {data:{session}}=await sb.auth.getSession();if(!session){toast('Entre de novo');return}
+  const r=await fnAcesso({acao:'criar',...body},session.access_token);
+  if(!r.ok||!r.codigo){toast('Não foi possível gerar o acesso. Tente de novo.');return}
+  const url=location.origin+location.pathname+'#entrar/'+r.codigo;
+  const q=qrcode(0,'M');q.addData(url);q.make();
+  $('#acQR').innerHTML=q.createSvgTag({cellSize:5,margin:1,scalable:true});
+  $('#acNome').textContent=nome;$('#acCod').textContent=fmtCod(r.codigo);
+  $('#acessoDlg').showModal();loadEquipe();
 }
 
 /* ---------- avisos (web push) ---------- */
@@ -438,6 +510,7 @@ $('#pushBtn').addEventListener('click',async()=>{
 
 /* ---------- boot ---------- */
 setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date().toLocaleTimeString('pt-BR')},15000);
+if('serviceWorker' in navigator&&!location.hash.match(/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/))navigator.serviceWorker.register('sw.js').catch(()=>{});
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;if(chan){sb.removeChannel(chan);chan=null}ORD={}}});
 route();
 }
