@@ -134,6 +134,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 .ch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:14px;padding:12px}
 .ch.on{border-left-color:var(--ok)}
 .ch .acts{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.ch:has(.acts button+button){grid-template-columns:minmax(0,1fr)}.ch .acts button+button{flex:1}}
 dialog{border:0;border-radius:18px;padding:20px;max-width:420px;width:calc(100% - 32px);background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;max-width:90vw}
@@ -147,7 +148,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <nav id="nav" class="hidden">
     <a href="#painel">Painel</a>
     <a href="#relatorio">Relatório</a>
-    <a href="#chales">Chalés</a>
+    <a href="#chales">Check-in</a>
     <a href="#qrcodes">QR codes</a>
     <a href="#equipe" id="navEquipe" class="hidden">Equipe</a>
     <a href="#sair" id="navSair">Sair</a>
@@ -171,6 +172,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div style="text-align:right"><div class="small" style="opacity:.85">Seu nome</div><button id="pulseBtn" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)">—</button></div>
   </div>
   <div id="semEstadia" class="card hidden" style="margin-top:12px;border-color:var(--warn)"><b style="font-size:18px">Este chalé está sem hospedagem ativa.</b><p class="muted" style="margin:6px 0 0">Os pedidos pelo celular funcionam só durante a sua estadia. Se você está hospedado aqui, fale com a recepção.</p></div>
+  <div id="acOk" class="small hidden" style="margin-top:12px;color:var(--ok);font-weight:600"></div>
+  <button id="acAbrir" class="hidden" style="width:100%;margin-top:12px">Tenho um código da recepção</button>
+  <div id="acBox" class="card hidden" style="margin-top:12px;border-color:var(--coral)">
+    <b style="font-size:18px">Digite seu código de 4 números</b>
+    <p class="muted" style="margin:4px 0 10px">A recepção entrega o código na sua chegada. Vale para mesas, piscina e praia.</p>
+    <form id="acForm"><input id="acIn" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Código de 4 números" style="font-size:32px;letter-spacing:10px;text-align:center;font-variant-numeric:tabular-nums">
+    <button class="pri" style="width:100%;margin-top:10px;min-height:52px;font-size:18px">Entrar</button></form>
+    <p class="small" id="acMsg" role="status" style="margin:8px 0 0"></p>
+  </div>
   <div id="guestBody">
   <div class="card" role="note" style="margin-top:12px;border-color:var(--coral);display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="font-size:22px">⌚</span><b>Esteja sempre com sua pulseira no pulso.</b></div>
   <button id="cardapioBtn" class="item hot" style="width:100%;margin-top:12px;min-height:80px"><b>Fazer pedido pelo cardápio</b><span class="small">Escolha aqui. O garçom já chega com seu pedido.</span></button>  <p class="small muted" style="margin:12px 0 0">Toque no que precisa. O pedido chega na hora para a equipe certa.</p>
@@ -183,7 +193,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div></div>
   <h3 style="margin-top:18px;font-size:17px">Seus pedidos de hoje</h3>
   <div class="mine" id="mine"><p class="muted">Nenhum pedido ainda.</p></div>
-  <p class="small muted" style="margin-top:20px">Guardamos só o local, seu primeiro nome e o pedido, para atender você. Não pedimos sobrenome nem telefone.</p>
+  <p class="small muted" style="margin-top:20px">Guardamos o local, seu primeiro nome, o pedido e o nome e a pulseira que a recepção cadastrou, para atender você. Não pedimos telefone.</p>
 </section>
 
 <section id="v-login" class="hidden">
@@ -280,9 +290,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </section>
 
 <section id="v-chales" class="hidden">
-  <h2 style="font-size:28px;margin:8px 0">Chalés ocupados</h2>
-  <p class="muted">O QR do chalé só funciona enquanto o chalé tem hospedagem ativa. Faça o <b>check-in</b> quando o hóspede chegar. No horário do check-out, o acesso desliga sozinho.</p>
-  <p id="chAviso" class="small muted hidden">Só a recepção e os administradores fazem check-in e check-out.</p>
+  <h2 style="font-size:28px;margin:8px 0">Day use de hoje</h2>
+  <p class="muted">Abra um para cada cliente que chegar e entregue o código. Ele vence sozinho às 23h59. No dia seguinte, abra de novo.</p>
+  <button id="duNovo" class="pri hidden" style="min-height:52px;font-size:17px;margin-bottom:12px">+ Abrir day use</button>
+  <div id="duRows" class="rows" style="gap:10px"></div>
+  <div id="exCard" class="card hidden" style="margin:16px 0"><b>Exigir código nas mesas e na praia</b><p class="small muted" id="exTxt" style="margin:4px 0 10px"></p><button id="exBtn"></button></div>
+  <h2 style="font-size:28px;margin:24px 0 8px">Chalés ocupados</h2>
+  <p class="muted">O QR do chalé só funciona enquanto o chalé tem hospedagem ativa. Faça o <b>check-in</b> quando o hóspede chegar. No horário do check-out, o acesso desliga sozinho. O <b>código</b> do chalé serve para o hóspede pedir nas mesas e na praia.</p>
+  <p id="chAviso" class="small muted hidden">Só a recepção e os administradores abrem day use e fazem check-in e check-out.</p>
   <div id="chRows" class="rows" style="gap:10px"></div>
 </section>
 
@@ -293,6 +308,23 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <label class="small muted" for="ciAte">Check-out (dia e hora)</label>
   <input id="ciAte" type="datetime-local" required>
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Salvar</button></div>
+</form></dialog>
+
+<dialog id="duDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px">Abrir day use</h3>
+  <label class="small muted" for="duNome">Nome do cliente</label>
+  <input id="duNome" maxlength="40" autocapitalize="words" autocomplete="off" placeholder="Ex.: Ana Silva" required style="margin-bottom:10px">
+  <label class="small muted" for="duPuls">Número da pulseira (opcional)</label>
+  <input id="duPuls" maxlength="20" autocomplete="off">
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Abrir</button></div>
+</form></dialog>
+
+<dialog id="cdDlg"><form method="dialog" style="text-align:center">
+  <h3 style="font-size:20px;margin-bottom:2px" id="cdNome"></h3>
+  <p class="small muted" style="margin:6px 0 2px">Código do cliente:</p>
+  <div id="cdCod" class="inst-cod" style="font-size:52px"></div>
+  <p class="small muted" id="cdTxt"></p>
+  <button class="pri" value="ok" style="width:100%">Fechar</button>
 </form></dialog>
 
 <section id="v-equipe" class="hidden">
@@ -359,6 +391,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261221a"></script>
+<script src="app.js?v=20261221b"></script>
 </body>
 </html>

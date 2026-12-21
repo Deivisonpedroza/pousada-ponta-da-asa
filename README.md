@@ -8,3 +8,5 @@ Página web onde o hóspede lê o QR code da mesa, chalé ou espaço de lazer e 
 Endereços:
 - Hóspede: `.../#chale-3`, `.../#restaurante-1`, `.../#piscina-1`, `.../#barco-bar-2`, `.../#redario`, `.../#sinuca`, `.../#cabana-da-praia`, `.../#praia-1` (cada QR aponta para um local)
 - Equipe: `.../#painel`
+
+Código do cliente: a recepção abre o day use (vale até 23h59) ou faz o check-in do chalé (vale até o check-out) na aba Check-in e entrega o código de 4 números. O administrador liga ou desliga a exigência do código nas mesas e na praia na mesma aba.

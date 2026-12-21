@@ -36,7 +36,7 @@ const startToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()}
 const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
-const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||''});
+const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||''});
 
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
@@ -154,6 +154,7 @@ function renderGuest(){
   if(INSTAGRAM){$('#instaBtn').href='https://instagram.com/'+INSTAGRAM;$('#instaTxt').textContent='Poste suas fotos e marque @'+INSTAGRAM;$('#instaBtn').classList.remove('hidden')}
   $('#semEstadia').classList.add('hidden');$('#guestBody').classList.remove('hidden');
   if(curLoc.tipo==='chale'){const l=curLoc;sb.rpc('chale_ativo',{l:l.id}).then(({data,error})=>{if(curLoc!==l||error)return;$('#semEstadia').classList.toggle('hidden',!!data);$('#guestBody').classList.toggle('hidden',!data)})}
+  renderAcesso(null);if(curLoc.tipo!=='chale')checkAcesso();
   $('#cardapioBtn').classList.toggle('hidden',curLoc.tipo==='chale');
   const secs=MENU.filter(s=>!s.tipos||s.tipos.includes(curLoc.tipo));
   const ok=x=>!x.tipos||x.tipos.includes(curLoc.tipo);
@@ -162,6 +163,38 @@ function renderGuest(){
   renderMine();pollMine();
   if(!pulse())setTimeout(()=>askPulse(),300);
 }
+/* código do cliente (day use ou chalé) para mesas e praia */
+const acTok=()=>ls.get('pda_acesso','')||null;
+function renderAcesso(s){
+  const falta=!!s&&!s.valido;
+  $('#acOk').classList.toggle('hidden',!(s&&s.valido));
+  if(s&&s.valido)$('#acOk').textContent='✓ '+s.rotulo+' · vale até '+fmtData(new Date(s.ate));
+  $('#acBox').classList.toggle('hidden',!(falta&&s.exigir));
+  $('#acAbrir').classList.toggle('hidden',!(falta&&!s.exigir));
+  if(curLoc.tipo!=='chale'){$('#guestBody').classList.toggle('hidden',falta&&s.exigir);if(falta&&s.exigir)closeCard()}
+}
+async function checkAcesso(){
+  const l=curLoc,t=acTok();
+  const {data,error}=await sb.rpc('situacao_acesso',{p_token:t});
+  if(curLoc!==l||error||!data)return;
+  if(t&&!data.valido&&acTok()===t)ls.set('pda_acesso','');
+  renderAcesso(data);
+}
+$('#acAbrir').addEventListener('click',()=>{$('#acAbrir').classList.add('hidden');$('#acBox').classList.remove('hidden');$('#acIn').focus()});
+$('#acIn').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,4)});
+$('#acForm').addEventListener('submit',async e=>{
+  e.preventDefault();const c=$('#acIn').value;
+  if(c.length!==4){$('#acMsg').textContent='O código tem 4 números.';return}
+  $('#acMsg').textContent='Conferindo…';
+  const {data,error}=await sb.rpc('usar_codigo',{p_codigo:c});
+  if(error||!data){$('#acMsg').textContent='Não deu certo. Verifique o Wi‑Fi e tente de novo.';return}
+  if(data.erro){$('#acMsg').textContent=data.erro==='bloqueado'?'Muitas tentativas. Fale com a recepção ou chame o garçom.':'Código errado ou vencido. Confira com a recepção.';return}
+  ls.set('pda_acesso',data.token);$('#acIn').value='';$('#acMsg').textContent='';
+  renderAcesso({...data,valido:true});toast('Tudo certo. Pode pedir!');
+});
+const erroEnvio=(m,limite,outro)=>{
+  if(m.includes('sem_acesso')){checkAcesso();return 'Digite o código que a recepção entregou para você.'}
+  return m.includes('sem_estadia')?'Este chalé está sem hospedagem ativa. Fale com a recepção.':m.includes('limite_envios')?limite:outro};
 function tap(it,btn){
   if(!it)return;
   if(!pulse()){askPulse(()=>tap(it,btn));return}
@@ -180,9 +213,9 @@ async function send(itens,obs,forceSetor){
     const groups={};
     itens.forEach(([n,q,p])=>{const s=forceSetor||ITEMSETOR[n]||'garcom';(groups[s]=groups[s]||[]).push(p!=null?{n,q,p}:{n,q})});
     if(obs&&!itens.length)groups.recepcao=[];
-    const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:obs||''}));
+    const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:obs||'',acesso:acTok()}));
     const {error}=await sb.from('pedidos').insert(rows);
-    if(error){const m=String(error.message||'');toast(m.includes('sem_estadia')?'Este chalé está sem hospedagem ativa. Fale com a recepção.':m.includes('limite_envios')?'Muitos pedidos seguidos. Espere um minuto.':'Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.');return false}
+    if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
     rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''});
     saveMine();renderMine();
     toast(rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
@@ -196,9 +229,9 @@ $('#ouvBtn').addEventListener('click',()=>{
   if(!pulse()){askPulse(()=>$('#ouvBtn').click());return}
   renderOT();$('#ouvTxt').value='';const d=$('#ouvDlg');
   d.onclose=async()=>{const t=$('#ouvTxt').value.trim().slice(0,600);if(d.returnValue!=='ok'||!t)return;
-    const r={id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),categoria:otipo,obs:t};
+    const r={id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),categoria:otipo,obs:t,acesso:acTok()};
     const {error}=await sb.from('ouvidoria').insert(r);
-    if(error){const m=String(error.message||'');toast(m.includes('sem_estadia')?'Este chalé está sem hospedagem ativa. Fale com a recepção.':m.includes('limite_envios')?'Muitas mensagens seguidas. Espere alguns minutos.':'Não foi possível enviar. Tente de novo.');return}
+    if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitas mensagens seguidas. Espere alguns minutos.','Não foi possível enviar. Tente de novo.'));return}
     mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''};saveMine();renderMine();
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
@@ -322,7 +355,7 @@ function ordCard(o){
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
   return `<div class="ord ${o.status==='entregue'||adm?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${o.status==='entregue'?'em ':''}${mins(age)}</span></div>
-  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||(o.pulseira?'Pulseira '+o.pulseira:'Sem nome'))} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${items}${o.obs?`<div><i>“${esc(o.obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
+  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${items}${o.obs?`<div><i>“${esc(o.obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
   renderSetores();
@@ -474,13 +507,16 @@ const pad=n=>String(n).padStart(2,'0');
 const toLocalInput=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const fmtData=d=>d.toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function loadChales(){
-  const {data,error}=await sb.from('estadias').select('*');
+  const [{data,error},ac]=await Promise.all([sb.from('estadias').select('*'),
+    sb.from('acessos_cliente').select('id,codigo,tipo,local,nome,pulseira,ate,criado_em').gt('ate',new Date().toISOString()).order('criado_em',{ascending:false})]);
   if(error){$('#chRows').innerHTML='<p class="muted">Não carregou. Recarregue a página.</p>';return}
   const E=Object.fromEntries((data||[]).map(r=>[r.local,r]));const agora=new Date();
   const pode=!!me&&(me.papel==='admin'||me.papel==='recepcao');
   $('#chAviso').classList.toggle('hidden',pode);
+  const cod=Object.fromEntries((ac.data||[]).filter(a=>a.tipo==='chale').map(a=>[a.local,a.codigo]));
+  renderDayUse(ac,pode);loadExigencia();
   $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>agora;
-    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}`:'Sem hóspede: QR desligado'}</div></div>
+    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}${cod[l.id]?` · Código <b>${esc(cod[l.id])}</b>`:''}`:'Sem hóspede: QR desligado'}</div></div>
     <div class="acts">${!pode?'':on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
   $('#chRows').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>acaoChale(b.dataset.a,b.dataset.l,E[b.dataset.l])));
 }
@@ -496,10 +532,44 @@ async function acaoChale(a,l,e){
     if(isNaN(ate)||ate<=new Date()){toast('O check-out tem que ser depois de agora');return}
     if(ate-new Date()>60*864e5){toast('Máximo de 60 dias');return}
     const {error}=await sb.from('estadias').upsert({local:l,ate:ate.toISOString(),hospede:$('#ciHosp').value.trim().slice(0,40)||null,atualizado_por:me.user_id,atualizado_em:new Date().toISOString()});
-    toast(error?'Não salvou':'Check-in feito. O QR do chalé está ligado.');loadChales()};
+    if(error){toast('Não salvou');loadChales();return}
+    toast('Check-in feito. O QR do chalé está ligado.');loadChales();
+    const {data:c}=await sb.from('acessos_cliente').select('codigo').eq('tipo','chale').eq('local',l).gt('ate',new Date().toISOString()).maybeSingle();
+    if(c)mostraCodigo(nome,c.codigo,'Para pedir nas mesas, na piscina e na praia. Vale até o check-out.')};
   dlg.showModal();
 }
 function confirmar(t){return window.confirm(t)}
+
+/* ---------- day use: um código por cliente, vale só no dia ---------- */
+function mostraCodigo(nome,cod,txt){$('#cdNome').textContent=nome;$('#cdCod').textContent=cod;$('#cdTxt').textContent=txt;$('#cdDlg').showModal()}
+function renderDayUse(ac,pode){
+  $('#duNovo').classList.toggle('hidden',!pode);
+  if(ac.error){$('#duRows').innerHTML='<p class="muted">Não carregou. Recarregue a página.</p>';return}
+  const L=(ac.data||[]).filter(a=>a.tipo==='dayuse');
+  $('#duRows').innerHTML=L.map(a=>`<div class="ch on"><div><b>${esc(a.nome)}</b><div class="small">Código <b>${esc(a.codigo)}</b>${a.pulseira?' · Pulseira '+esc(a.pulseira):''} · chegou às ${hhmm(a.criado_em)}</div></div><div class="acts">${pode?`<button data-du="${esc(a.id)}" data-n="${esc(a.nome)}">Encerrar</button>`:''}</div></div>`).join('')||'<p class="muted">Nenhum day use aberto hoje.</p>';
+  $('#duRows').querySelectorAll('[data-du]').forEach(b=>b.addEventListener('click',async()=>{
+    if(!confirmar(`Encerrar o day use de ${b.dataset.n}? O código para de funcionar na hora.`))return;
+    const {error}=await sb.rpc('encerrar_day_use',{p_id:b.dataset.du});if(error)toast('Não salvou');loadChales()}));
+}
+$('#duNovo').addEventListener('click',()=>{
+  $('#duNome').value='';$('#duPuls').value='';const d=$('#duDlg');d.returnValue='';
+  d.onclose=async()=>{if(d.returnValue!=='ok')return;const nome=$('#duNome').value.trim();if(!nome){toast('Escreva o nome do cliente');return}
+    const {data,error}=await sb.rpc('abrir_day_use',{p_nome:nome,p_pulseira:$('#duPuls').value.trim()||null});
+    if(error||!data){toast('Não salvou. Tente de novo.');return}
+    loadChales();mostraCodigo(data.nome,data.codigo,'Day use: vale só hoje, até 23h59.')};
+  d.showModal();
+});
+let exigir=false;
+async function loadExigencia(){
+  const adm=!!me&&me.papel==='admin';$('#exCard').classList.toggle('hidden',!adm);if(!adm)return;
+  const {data}=await sb.rpc('situacao_acesso',{p_token:null});if(!data){$('#exCard').classList.add('hidden');return}
+  exigir=data.exigir;
+  $('#exTxt').textContent=exigir?'Ligado: nas mesas e na praia, só pede quem tem código válido.':'Desligado: qualquer pessoa com o QR code consegue pedir nas mesas e na praia. Ligue quando a recepção já estiver entregando os códigos.';
+  $('#exBtn').textContent=exigir?'Desligar':'Ligar';$('#exBtn').className=exigir?'':'pri';
+}
+$('#exBtn').addEventListener('click',async()=>{
+  if(!confirmar(exigir?'Deixar pedir sem código nas mesas e na praia?':'A partir de agora, só pede nas mesas e na praia quem tiver código. Ligar?'))return;
+  const {error}=await sb.rpc('definir_exigencia',{p_exigir:!exigir});if(error)toast('Não salvou');loadExigencia()});
 
 /* ---------- avisos (web push) ---------- */
 const VAPID='BLKPoBc8o6seVPglRNg-2KZH25Zp176fp_1Ab2OQSGspsHP5Oc1M8nxZFxaXVBhuED5LqRWkEEgt_m1R924JyBE';
