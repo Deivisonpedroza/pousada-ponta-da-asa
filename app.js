@@ -388,8 +388,8 @@ async function loadEquipe(){
   const {data}=await sb.from('equipe').select('*').order('criado_em');
   const ap=(data||[]).filter(r=>r.aprovado);const on=ap.filter(r=>r.em_servico!==false);
   $('#eqResumo').textContent=`· ${on.length} de ${ap.length} de plantão agora`+(on.length?': '+on.map(r=>r.nome).join(', '):'');
-  $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${/^equipe-/.test(r.email)?'<span class="muted">acesso por código</span>':esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.aprovado?(r.em_servico!==false?`<button class="sea" data-e="folga" data-u="${esc(r.user_id)}">De plantão ✓</button>`:`<button data-e="plantao" data-u="${esc(r.user_id)}">Folga</button>`):'—'}</td><td>${r.user_id===me.user_id?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Entrar em outro aparelho</button>`:
-    (r.aprovado?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Novo acesso</button> <button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:`<button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
+  $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${/^equipe-/.test(r.email)?'<span class="muted">acesso por código</span>':esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':r.papel==='recepcao'?'Recepção':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.aprovado?(r.em_servico!==false?`<button class="sea" data-e="folga" data-u="${esc(r.user_id)}">De plantão ✓</button>`:`<button data-e="plantao" data-u="${esc(r.user_id)}">Folga</button>`):'—'}</td><td>${r.user_id===me.user_id?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Entrar em outro aparelho</button>`:
+    (r.aprovado?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Novo acesso</button> <button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:(r.papel==='recepcao'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar recepção</button>`:`<button data-e="recepcao" data-u="${esc(r.user_id)}">Tornar recepção</button>`)+` <button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
   $('#eqRows').querySelectorAll('[data-e]').forEach(b=>b.addEventListener('click',async()=>{
     const u=b.dataset.u,e=b.dataset.e;let error;
     if(e==='acesso'){await gerarAcesso({user_id:u},b.dataset.n);return}
@@ -477,9 +477,11 @@ async function loadChales(){
   const {data,error}=await sb.from('estadias').select('*');
   if(error){$('#chRows').innerHTML='<p class="muted">Não carregou. Recarregue a página.</p>';return}
   const E=Object.fromEntries((data||[]).map(r=>[r.local,r]));const agora=new Date();
+  const pode=!!me&&(me.papel==='admin'||me.papel==='recepcao');
+  $('#chAviso').classList.toggle('hidden',pode);
   $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>agora;
     return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}`:'Sem hóspede: QR desligado'}</div></div>
-    <div class="acts">${on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
+    <div class="acts">${!pode?'':on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
   $('#chRows').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>acaoChale(b.dataset.a,b.dataset.l,E[b.dataset.l])));
 }
 async function acaoChale(a,l,e){
