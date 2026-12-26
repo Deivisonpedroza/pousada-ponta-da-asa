@@ -29,6 +29,8 @@ const MITEM={};MENU.forEach(s=>s.itens.forEach(i=>MITEM[s.setor+'|'+i.n]={...i,s
 // Pedido ao garçom feito no chalé: o serviço é no restaurante. A observação leva este texto para o garçom ver também no aviso do celular.
 const NO_REST='SERVIR NO RESTAURANTE';
 const noRest=(tipo,setor)=>tipo==='chale'&&setor==='garcom';
+// Pedido do cardápio feito no chalé passa por "pronto": a equipe avisa e o hóspede vem à mesa livre do restaurante.
+const temPronto=(tipo,setor,itens)=>noRest(tipo,setor)&&itens.some(i=>i.p!=null);
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -221,9 +223,9 @@ async function send(itens,obs,forceSetor){
     const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:noRest(curLoc.tipo,s)?(NO_REST+(obs?'. '+obs:'')).slice(0,300):obs||'',acesso:acTok()}));
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
-    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor)});
+    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:temPronto(r.tipo,r.setor,r.itens)});
     saveMine();renderMine();
-    toast(rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
+    toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
     return true;
   }finally{sending=false}
 }
@@ -240,19 +242,27 @@ $('#ouvBtn').addEventListener('click',()=>{
     mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''};saveMine();renderMine();
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
-const STLABEL={novo:'Recebido',aceito:'A caminho',entregue:'Entregue',cancelado:'Cancelado'};
+const STLABEL={novo:'Recebido',aceito:'A caminho',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
 function renderMine(){
   const list=Object.entries(mine).sort((a,b)=>b[1].criadoEm-a[1].criadoEm);
-  $('#mine').innerHTML=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${o.rest&&o.status==='aceito'?'Em atendimento':STLABEL[o.status]||''}</span></div><div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
+  $('#mine').innerHTML=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${o.rest&&o.status==='aceito'?(o.card?'Em preparo':'Em atendimento'):STLABEL[o.status]||''}</span></div>${o.status==='pronto'?'<div class="rest pronto">Seu pedido está pronto! Venha ao restaurante e escolha uma mesa livre. Servimos você lá.</div>':''}<div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
 }
+function avisaPronto(){
+  toast('Seu pedido está pronto! Venha ao restaurante.');beep();
+  try{navigator.vibrate&&navigator.vibrate([300,120,300])}catch(e){}
+  $('#mine').scrollIntoView({behavior:'smooth',block:'center'});
+}
+// Com a tela bloqueada ou a página fechada o navegador para a consulta; ao voltar, confere na hora.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&curView==='hospede')pollMine()});
 let pollT=null;
 async function pollMine(){
   clearTimeout(pollT);
   const ids=Object.keys(mine).filter(k=>!['entregue','cancelado'].includes(mine[k].status)).slice(0,50);
   if(ids.length){
     const {data}=await sb.rpc('status_meus',{ids});
-    (data||[]).forEach(r=>{if(mine[r.id]){mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
-    saveMine();if(curView==='hospede')renderMine();
+    let ficouPronto=false;
+    (data||[]).forEach(r=>{if(mine[r.id]){if(r.status==='pronto'&&mine[r.id].status!=='pronto')ficouPronto=true;mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
+    saveMine();if(curView==='hospede'){renderMine();if(ficouPronto)avisaPronto()}
   }
   if(curView==='hospede')pollT=setTimeout(pollMine,10000);
 }
@@ -325,6 +335,7 @@ $('#cvVer').addEventListener('click',()=>{
     const e=Object.entries(cart);if(!e.length){toast('Escolha pelo menos um item');return}
     const itens=e.map(([k,q])=>{const it=PI(k);return [it.n,q,it.p]});
     const obs=$('#cartObs').value.trim().slice(0,300);
+    if(curLoc.tipo==='chale')ligaSom();// o toque em Enviar libera o som do aviso de pronto
     const ok=await send(itens,obs,'garcom');
     if(ok){cart={};$('#cartObs').value='';updBar();history.state&&history.state.cv?history.back():closeCard()}
   };
@@ -342,6 +353,7 @@ function renderSetores(){
   $('#setores').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filt=b.dataset.s;ls.set('pda_setor',filt);seen=null;renderPanel();pushSync()}));
 }
 let audio=null;
+function ligaSom(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}}
 $('#soundBtn').addEventListener('click',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep();$('#soundBtn').textContent='Som ativado';}catch(e){toast('Som indisponível neste navegador')}});
 function beep(){if(!audio)return;const t=audio.currentTime;[0,.18,.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.15);o.connect(g).connect(audio.destination);o.start(t+d);o.stop(t+d+.16)})}
 let seen=null;
@@ -358,10 +370,12 @@ function ordCard(o){
   const age=(o.status==='entregue'?(o.entregueEm-o.criadoEm):(Date.now()-o.criadoEm));
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
   const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)} · lançar na Meep</div>`:''}`:'';
-  const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
+  const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest?(o.itens.some(i=>i.p!=null)?'Aceitar pedido':'Vou atender'):'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
+    :o.status==='aceito'&&temPronto(o.tipo,o.setor,o.itens)?`<button class="pri" data-a="pronto" data-id="${esc(o.id)}">Pronto para servir</button>`
+    :o.status==='pronto'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">Servido na mesa</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
   return `<div class="ord ${o.status==='entregue'||adm?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${o.status==='entregue'?'em ':''}${mins(age)}</span></div>
-  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?'<div class="rest">Servir no restaurante, não no chalé</div>':''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
+  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?`<div class="rest${o.status==='pronto'?' pronto':''}">${o.status==='pronto'?'Pronto. Servir em mesa livre do restaurante quando o hóspede chegar':'Servir em mesa livre do restaurante, não no chalé'}</div>`:''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
   renderSetores();
@@ -370,7 +384,7 @@ function renderPanel(){
   const all=Object.values(ORD).filter(o=>(isAdm||o.criadoEm>=t0)&&inFilt(o));
   $('#hNovo').textContent=isAdm?'Abertas':'Novos';$('#hAceito').textContent=isAdm?'Em análise':'Em atendimento';$('#hEntregue').textContent=isAdm?'Resolvidas (30 dias)':'Entregues hoje';
   const by=s=>all.filter(o=>o.status===s);
-  const nv=by('novo').sort((a,b)=>a.criadoEm-b.criadoEm),ac=by('aceito').sort((a,b)=>a.criadoEm-b.criadoEm),en=by('entregue').sort((a,b)=>b.entregueEm-a.entregueEm).slice(0,15);
+  const nv=by('novo').sort((a,b)=>a.criadoEm-b.criadoEm),ac=[...by('aceito'),...by('pronto')].sort((a,b)=>a.criadoEm-b.criadoEm),en=by('entregue').sort((a,b)=>b.entregueEm-a.entregueEm).slice(0,15);
   $('#cNovo').textContent=nv.length;$('#cAceito').textContent=ac.length;$('#cEntregue').textContent=by('entregue').length;
   $('#lNovo').innerHTML=nv.map(ordCard).join('')||'<p class="muted small">Nenhum pedido esperando.</p>';
   $('#lAceito').innerHTML=ac.map(ordCard).join('')||'<p class="muted small">Ninguém em atendimento.</p>';
@@ -382,6 +396,7 @@ async function act(a,id){
   const table=o.setor==='administracao'?'ouvidoria':'pedidos';
   const now=new Date().toISOString();let ch;
   if(a==='aceitar')ch={status:'aceito',aceito_em:now,atendente:me.nome};
+  if(a==='pronto')ch={status:'pronto'};
   if(a==='entregar')ch={status:'entregue',entregue_em:now,atendente:o.atendente||me.nome};
   if(a==='cancelar')ch={status:'cancelado',atendente:me.nome};
   const {data,error}=await sb.from(table).update(ch).eq('id',id).select().maybeSingle();

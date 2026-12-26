@@ -68,6 +68,8 @@ main{max-width:1240px;margin:auto;padding:16px}
 .st{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600}
 .st.novo{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .st.aceito{background:color-mix(in srgb,var(--sea2) 18%,transparent);color:var(--sea2)}
+.st.pronto{background:var(--ok);color:var(--card)}
+.rest.pronto{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}
 .st.entregue{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .st.cancelado{background:color-mix(in srgb,var(--mut) 18%,transparent);color:var(--mut)}
 /* panel */
@@ -355,7 +357,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="cart-tot"><span>Total</span><b id="cartTot">R$ 0,00</b></div>
   <label class="small muted" for="cartObs">Observação (opcional)</label>
   <textarea id="cartObs" rows="2" maxlength="300" placeholder="Ex.: cerveja bem gelada, sem cebola"></textarea>
-  <div id="cartRest" class="rest hidden" role="note">O serviço é no restaurante, não no quarto. Depois de enviar, venha até o restaurante para ser atendido.</div>
+  <div id="cartRest" class="rest hidden" role="note">Assim que ficar pronto, servimos em uma mesa livre do restaurante, não no quarto. Deixe esta página aberta: ela avisa quando estiver pronto.</div>
   <p class="small muted" style="margin:8px 0 0">O valor é lançado na sua pulseira. Esteja com ela no pulso quando o garçom chegar.</p>
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Continuar escolhendo</button><button class="pri" value="ok" style="flex:1">Enviar ao garçom</button></div>
 </form></dialog>
@@ -400,6 +402,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261226c"></script>
+<script src="app.js?v=20261226d"></script>
 </body>
 </html>
