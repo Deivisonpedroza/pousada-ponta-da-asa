@@ -18,13 +18,17 @@ const SETORES={garcom:'Garçom e bar',governanca:'Governança',manutencao:'Manut
 const SETLBL={garcom:'Garçom',governanca:'Governança',manutencao:'Manutenção',recepcao:'Recepção'};
 const OPS=['garcom','governanca','manutencao','recepcao'];
 const MENU=[
-  {sec:'Chamar garçom',setor:'garcom',tipos:['mesa','praia'],itens:[{n:'Quero pedir',d:'O garçom vem anotar'},{n:'Fechar a conta',d:'O garçom traz a conta'}]},
+  {sec:'Chamar garçom',setor:'garcom',itens:[{n:'Quero pedir',d:'O garçom vem anotar',dChale:'O garçom atende você no restaurante'},{n:'Fechar a conta',d:'O garçom traz a conta',tipos:['mesa','praia']}]},
   {sec:'Governança',setor:'governanca',itens:[{n:'Toalha de piscina',d:'Levamos até você'},{n:'Arrumar o quarto',d:'Limpeza do chalé',tipos:['chale']},{n:'Outros pedidos',d:'Escreva o que precisa',w:1}]},
   {sec:'Manutenção',setor:'manutencao',tipos:['chale'],itens:[{n:'Ar-condicionado'},{n:'Chuveiro'},{n:'Energia'},{n:'TV e Wi‑Fi'},{n:'Outros',d:'Escreva o problema',w:1}]},
   {sec:'Recepção',setor:'recepcao',itens:[{n:'Deixar recado',d:'Escreva sua mensagem',w:1,recado:1}]},
 ];
 const ITEMSETOR={};MENU.forEach(s=>s.itens.forEach(i=>{ITEMSETOR[i.n]=s.setor}));ITEMSETOR['Chamar garçom']='garcom';
 const MITEM={};MENU.forEach(s=>s.itens.forEach(i=>MITEM[s.setor+'|'+i.n]={...i,setor:s.setor,sec:s.sec}));
+
+// Pedido ao garçom feito no chalé: o serviço é no restaurante. A observação leva este texto para o garçom ver também no aviso do celular.
+const NO_REST='SERVIR NO RESTAURANTE';
+const noRest=(tipo,setor)=>tipo==='chale'&&setor==='garcom';
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -155,10 +159,10 @@ function renderGuest(){
   $('#semEstadia').classList.add('hidden');$('#guestBody').classList.remove('hidden');
   if(curLoc.tipo==='chale'){const l=curLoc;sb.rpc('chale_ativo',{l:l.id}).then(({data,error})=>{if(curLoc!==l||error)return;$('#semEstadia').classList.toggle('hidden',!!data);$('#guestBody').classList.toggle('hidden',!data)})}
   renderAcesso(null);if(curLoc.tipo!=='chale')checkAcesso();
-  $('#cardapioBtn').classList.toggle('hidden',curLoc.tipo==='chale');
+  $('#restNote').classList.toggle('hidden',curLoc.tipo!=='chale');$('#cartRest').classList.toggle('hidden',curLoc.tipo!=='chale');
   const secs=MENU.filter(s=>!s.tipos||s.tipos.includes(curLoc.tipo));
   const ok=x=>!x.tipos||x.tipos.includes(curLoc.tipo);
-  $('#menu').innerHTML=secs.map(s=>`<div class="sec"><h3>${esc(s.sec)}</h3><div class="grid${s.setor==='garcom'?' g2':''}">${s.itens.filter(ok).map(i=>`<button class="item${s.setor==='garcom'?' hot':''}" data-k="${esc(s.setor+'|'+i.n)}"><b>${esc(i.n)}</b>${i.d?`<span class="small muted">${esc(i.d)}</span>`:''}</button>`).join('')}</div></div>`).join('');
+  $('#menu').innerHTML=secs.map(s=>`<div class="sec"><h3>${esc(s.sec)}</h3><div class="grid${s.setor==='garcom'&&s.itens.filter(ok).length>1?' g2':''}">${s.itens.filter(ok).map(i=>`<button class="item${s.setor==='garcom'?' hot':''}" data-k="${esc(s.setor+'|'+i.n)}"><b>${esc(i.n)}</b>${i.d?`<span class="small muted">${esc(curLoc.tipo==='chale'&&i.dChale||i.d)}</span>`:''}</button>`).join('')}</div></div>`).join('');
   $('#menu').querySelectorAll('.item').forEach(b=>b.addEventListener('click',()=>tap(MITEM[b.dataset.k],b)));
   renderMine();pollMine();
   if(!pulse())setTimeout(()=>askPulse(),300);
@@ -198,6 +202,7 @@ const erroEnvio=(m,limite,outro)=>{
 function tap(it,btn){
   if(!it)return;
   if(!pulse()){askPulse(()=>tap(it,btn));return}
+  if(noRest(curLoc.tipo,it.setor)){const d=$('#restDlg');d.returnValue='';d.onclose=()=>{if(d.returnValue==='ok')send([[it.n,1]],'')};d.showModal();return}
   if(!it.w){btn&&(btn.disabled=true,setTimeout(()=>btn.disabled=false,3000));send([[it.n,1]],'');return}
   $('#txtTitle').textContent=it.recado?'Recado para a recepção':it.sec+': '+it.n;
   $('#txtIn').value='';const d=$('#txtDlg');
@@ -213,12 +218,12 @@ async function send(itens,obs,forceSetor){
     const groups={};
     itens.forEach(([n,q,p])=>{const s=forceSetor||ITEMSETOR[n]||'garcom';(groups[s]=groups[s]||[]).push(p!=null?{n,q,p}:{n,q})});
     if(obs&&!itens.length)groups.recepcao=[];
-    const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:obs||'',acesso:acTok()}));
+    const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:noRest(curLoc.tipo,s)?(NO_REST+(obs?'. '+obs:'')).slice(0,300):obs||'',acesso:acTok()}));
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
-    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''});
+    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor)});
     saveMine();renderMine();
-    toast(rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
+    toast(rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
     return true;
   }finally{sending=false}
 }
@@ -238,7 +243,7 @@ $('#ouvBtn').addEventListener('click',()=>{
 const STLABEL={novo:'Recebido',aceito:'A caminho',entregue:'Entregue',cancelado:'Cancelado'};
 function renderMine(){
   const list=Object.entries(mine).sort((a,b)=>b[1].criadoEm-a[1].criadoEm);
-  $('#mine').innerHTML=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${STLABEL[o.status]||''}</span></div><div class="small muted">${esc(o.localNome)} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
+  $('#mine').innerHTML=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${o.rest&&o.status==='aceito'?'Em atendimento':STLABEL[o.status]||''}</span></div><div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
 }
 let pollT=null;
 async function pollMine(){
@@ -348,6 +353,7 @@ function checkNew(){
 }
 function tier(o){const a=Date.now()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
 function ordCard(o){
+  const rest=noRest(o.tipo,o.setor),obs=rest&&o.obs.startsWith(NO_REST)?o.obs.slice(NO_REST.length).replace(/^\. /,''):o.obs;
   const adm=o.setor==='administracao';
   const age=(o.status==='entregue'?(o.entregueEm-o.criadoEm):(Date.now()-o.criadoEm));
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
@@ -355,7 +361,7 @@ function ordCard(o){
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
   return `<div class="ord ${o.status==='entregue'||adm?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${o.status==='entregue'?'em ':''}${mins(age)}</span></div>
-  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${items}${o.obs?`<div><i>“${esc(o.obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
+  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?'<div class="rest">Servir no restaurante, não no chalé</div>':''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
   renderSetores();

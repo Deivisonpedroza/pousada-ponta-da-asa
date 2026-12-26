@@ -58,6 +58,7 @@ main{max-width:1240px;margin:auto;padding:16px}
 .g2{grid-template-columns:1fr 1fr}
 .item.hot{background:var(--coral);color:#014553;border-color:var(--coral);min-height:96px;justify-content:center}
 .item.hot b{font-size:19px}
+.rest{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);border-radius:12px;padding:10px 12px;margin:8px 0;font-weight:700}
 .item.hot .muted{color:#014553;opacity:.8}
 .item:disabled{opacity:.5}
 .item .q{position:absolute;top:8px;right:8px;background:var(--coral);color:#014553;border-radius:99px;min-width:26px;height:26px;display:grid;place-items:center;font-size:14px;font-weight:700}
@@ -183,6 +184,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
   <div id="guestBody">
   <div class="card" role="note" style="margin-top:12px;border-color:var(--coral);display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="font-size:22px">⌚</span><b>Esteja sempre com sua pulseira no pulso.</b></div>
+  <div id="restNote" class="rest hidden" role="note" style="margin-top:12px">Pedidos ao garçom são servidos no restaurante, não no quarto.</div>
   <button id="cardapioBtn" class="item hot" style="width:100%;margin-top:12px;min-height:80px"><b>Fazer pedido pelo cardápio</b><span class="small">Escolha aqui. O garçom já chega com seu pedido.</span></button>  <p class="small muted" style="margin:12px 0 0">Toque no que precisa. O pedido chega na hora para a equipe certa.</p>
   <div id="menu"></div>
   <div class="sec"><h3>Ouvidoria</h3><button id="ouvBtn" style="width:100%;text-align:left"><b>Falar com a administração</b><br><span class="small muted">Reclamação, sugestão ou elogio. Privado: a equipe do salão não vê.</span></button></div>
@@ -353,6 +355,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="cart-tot"><span>Total</span><b id="cartTot">R$ 0,00</b></div>
   <label class="small muted" for="cartObs">Observação (opcional)</label>
   <textarea id="cartObs" rows="2" maxlength="300" placeholder="Ex.: cerveja bem gelada, sem cebola"></textarea>
+  <div id="cartRest" class="rest hidden" role="note">O serviço é no restaurante, não no quarto. Depois de enviar, venha até o restaurante para ser atendido.</div>
   <p class="small muted" style="margin:8px 0 0">O valor é lançado na sua pulseira. Esteja com ela no pulso quando o garçom chegar.</p>
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Continuar escolhendo</button><button class="pri" value="ok" style="flex:1">Enviar ao garçom</button></div>
 </form></dialog>
@@ -374,6 +377,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <button class="pri" value="ok" style="width:100%">Fechar</button>
 </form></dialog>
 
+<dialog id="restDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px">O serviço é no restaurante</h3>
+  <p style="margin-top:0">O garçom não atende no quarto. Chame agora e venha até o restaurante para fazer seu pedido.</p>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Entendi, chamar garçom</button></div>
+</form></dialog>
+
 <dialog id="txtDlg"><form method="dialog">
   <h3 style="font-size:20px;margin-bottom:8px" id="txtTitle">Escreva</h3>
   <textarea id="txtIn" rows="3" maxlength="300" placeholder="Conte o que precisa"></textarea>
@@ -391,6 +400,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261221b"></script>
+<script src="app.js?v=20261226c"></script>
 </body>
 </html>
