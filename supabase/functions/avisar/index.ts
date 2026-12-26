@@ -34,14 +34,14 @@ Deno.serve(async (req) => {
     ready = true;
   }
 
-  // Quem recebe: equipe aprovada e de plantão; ouvidoria só administradores (sempre).
+  // Quem recebe: pedido de qualquer setor avisa todos os celulares da equipe aprovada e de plantão;
+  // ouvidoria só administradores (sempre). O setor escolhido no painel filtra só a tela, não os avisos.
   const { data: equipe } = await db.from("equipe").select("user_id,papel,aprovado,em_servico").eq("aprovado", true);
   const ok = new Set((equipe ?? [])
     .filter((e: { papel: string; em_servico: boolean }) =>
       tabela === "pedidos" ? e.em_servico !== false : e.papel === "admin")
     .map((e: { user_id: string }) => e.user_id));
-  const setores = tabela === "pedidos" ? ["todos", row.setor] : ["todos", "administracao"];
-  const { data: subs } = await db.from("push_subs").select("*").in("setor", setores);
+  const { data: subs } = await db.from("push_subs").select("*");
   const alvo = (subs ?? []).filter((s: { user_id: string }) => ok.has(s.user_id));
 
   const quem = row.nome ? ` · ${row.nome}` : "";
@@ -58,17 +58,19 @@ Deno.serve(async (req) => {
   }
   const payload = JSON.stringify({ title, body: texto.slice(0, 240), tag: row.id, url: "./#painel" });
 
+  let aceitos = 0;
   await Promise.all(alvo.map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         payload, { TTL: 600, urgency: "high" },
       );
+      aceitos++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) await db.from("push_subs").delete().eq("endpoint", s.endpoint);
-      else console.error("push falhou", code);
+      console.error("push falhou", new URL(s.endpoint).host, code ?? String(e));
     }
   }));
-  return new Response(`enviado ${alvo.length}`);
+  return new Response(`enviado ${aceitos}/${alvo.length}`);
 });

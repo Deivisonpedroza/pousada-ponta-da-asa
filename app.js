@@ -334,15 +334,16 @@ function renderSetores(){
   if(!me||me.papel!=='admin')delete opts.administracao;
   if(!opts[filt])filt='todos';
   $('#setores').innerHTML=Object.entries(opts).map(([k,v])=>`<button class="chip ${k===filt?'on':''}" data-s="${k}">${k==='administracao'?'Ouvidoria (privado)':v}</button>`).join('');
-  $('#setores').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filt=b.dataset.s;ls.set('pda_setor',filt);seen=null;renderPanel();pushSync()}));
+  $('#setores').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filt=b.dataset.s;ls.set('pda_setor',filt);renderPanel()}));
 }
 let audio=null;
 $('#soundBtn').addEventListener('click',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep();$('#soundBtn').textContent='Som ativado';}catch(e){toast('Som indisponível neste navegador')}});
 function beep(){if(!audio)return;const t=audio.currentTime;[0,.18,.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.15);o.connect(g).connect(audio.destination);o.start(t+d);o.stop(t+d+.16)})}
 let seen=null;
 const inFilt=o=>filt==='todos'?OPS.includes(o.setor):o.setor===filt;
+// o som toca para pedido de qualquer setor: o botão de setor filtra só o que aparece na tela
 function checkNew(){
-  const ids=Object.values(ORD).filter(o=>o.status==='novo'&&inFilt(o)).map(o=>o.id);
+  const ids=Object.values(ORD).filter(o=>o.status==='novo').map(o=>o.id);
   if(seen&&me&&me.em_servico!==false&&ids.some(i=>!seen.has(i))){beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
   seen=new Set(ids);
 }
@@ -579,9 +580,10 @@ const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notific
 const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
 function pushHint(t){const el=$('#pushHint');el.textContent=t||'';el.classList.toggle('hidden',!t)}
 async function pushReg(){return navigator.serviceWorker.register('sw.js')}
+// setor fixo em 'todos': quem recebe é decidido na função avisar (equipe de plantão), não pelo filtro da tela
 async function pushSave(sub){
   const j=sub.toJSON();
-  const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,setor:filt,user_id:me.user_id},{onConflict:'endpoint'});
+  const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,setor:'todos',user_id:me.user_id},{onConflict:'endpoint'});
   return !error;
 }
 async function pushState(){
@@ -593,7 +595,7 @@ async function pushState(){
 async function pushSync(){
   if(!pushOk()||!me)return;
   try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
-    if(sub){await pushSave(sub);pushHint('Avisos ligados para: '+(filt==='todos'?'todos os setores da operação':filt==='administracao'?'ouvidoria':SETORES[filt])+'. Pode bloquear o celular.')}}catch(e){}
+    if(sub)pushHint(await pushSave(sub)?'Todo pedido, de qualquer setor, avisa neste celular enquanto você estiver de plantão. Pode bloquear o celular.':'Os avisos deste celular não foram confirmados. Toque no botão de avisos para ligar de novo.')}catch(e){}
 }
 async function pushOff(){
   try{if(!pushOk())return;const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
@@ -608,9 +610,11 @@ $('#pushBtn').addEventListener('click',async()=>{
     const perm=await Notification.requestPermission();
     if(perm!=='granted'){pushHint('Os avisos foram bloqueados. Libere em Configurações do celular → Notificações → '+(standalone?'Pedidos PdA':'Chrome/Safari')+', e toque aqui de novo.');return}
     const reg=await pushReg();await navigator.serviceWorker.ready;
-    let sub=await reg.pushManager.getSubscription();
-    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
-    if(!await pushSave(sub)){toast('Não consegui ligar os avisos. Tente de novo.');return}
+    const novo=()=>reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+    let sub=await reg.pushManager.getSubscription(),salvo=!!sub&&await pushSave(sub);
+    // sem registro, ou registro preso a outra pessoa que usou este celular: cria um novo
+    if(!salvo){if(sub)await sub.unsubscribe();sub=await novo();salvo=await pushSave(sub)}
+    if(!salvo){toast('Não consegui ligar os avisos. Tente de novo.');return}
     await pushState();await pushSync();toast('Avisos ligados!');
     reg.showNotification('Avisos ligados ✓',{body:'É assim que cada pedido novo vai tocar.',icon:'icon-192.png',vibrate:[300,120,300]});
   }catch(e){toast('Não consegui ligar os avisos neste celular.');console.error(e)}
