@@ -461,22 +461,32 @@ async function fnAcesso(body,auth){
   const r=await fetch(SB_URL+'/functions/v1/acesso',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify(body)});
   let j={};try{j=await r.json()}catch(_){}return {ok:r.ok,status:r.status,...j};
 }
+let entrando=false;
 async function entrarCodigo(cod,viaLink){
+  if(entrando)return;// o código é de uso único: um segundo toque gastaria uma tentativa à toa
   cod=String(cod).replace(/\D/g,'');
   // iPhone fora do app instalado: não gastar o código aqui (o app instalado não enxerga este login)
   if(viaLink&&isIOS&&!standalone){ls.set('pda_cod_ios',cod);history.replaceState(null,'','#instalar');me=null;showView('instalar');renderInstalar(cod);return}
   if(cod.length!==8){codMsg('O código tem 8 números. Confira e tente de novo.');if(viaLink)location.hash='login';return}
-  codMsg('Entrando…');
-  const r=await fnAcesso({acao:'entrar',codigo:cod});
-  if(!r.ok||!r.token_hash){
-    codMsg(r.status===429?'Muitas tentativas. Espere 10 minutos.':r.erro==='bloqueado_membro'?'Seu acesso está bloqueado. Fale com o administrador.':'Código errado, vencido ou já usado. Peça um novo ao administrador.');
-    if(viaLink)history.replaceState(null,'','#login'),showView('login');return;
-  }
-  await sb.auth.signOut().catch(()=>{});
-  const {error}=await sb.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'});
-  if(error){codMsg('Não deu certo. Peça um novo código ao administrador.');return}
-  ls.set('pda_cod_ios','');me=null;
-  location.hash=standalone?'painel':'instalar';
+  codMsg('Entrando…');entrando=true;$('#codBtn').disabled=true;
+  try{
+    const r=await fnAcesso({acao:'entrar',codigo:cod});
+    if(!r.ok||!r.token_hash){
+      codMsg(r.status===429?'Muitas tentativas. Espere 10 minutos.':r.erro==='bloqueado_membro'?'Seu acesso está bloqueado. Fale com o administrador.':'Código errado, vencido ou já usado. Peça um novo ao administrador.');
+      if(viaLink)history.replaceState(null,'','#login'),showView('login');return;
+    }
+    await sb.auth.signOut().catch(()=>{});
+    const {error}=await sb.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'});
+    if(error){codMsg('Não deu certo. Peça um novo código ao administrador.');return}
+    ls.set('pda_cod_ios','');me=null;
+    // o app instalado já abre em #painel: trocar o hash pelo mesmo valor não dispara hashchange, então chama route() direto
+    history.replaceState(null,'',standalone?'#painel':'#instalar');
+    await route();
+    $('#codIn').value='';codMsg('');
+  }catch(_){
+    codMsg('A conexão falhou. Feche o aplicativo, abra de novo e, se ainda pedir o código, digite outra vez.');
+    if(viaLink)history.replaceState(null,'','#login'),showView('login');
+  }finally{entrando=false;$('#codBtn').disabled=false}
 }
 function codMsg(t){const el=$('#codMsg');if(el)el.textContent=t}
 function showView(v){curView=v;VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));$('#nav').classList.add('hidden')}
