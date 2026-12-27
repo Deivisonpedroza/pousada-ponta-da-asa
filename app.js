@@ -41,11 +41,19 @@ const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set
 const toast=m=>{if(MA)MA.aviso(m);const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)};
 const mins=ms=>ms==null?'—':(ms<60000?Math.round(ms/1000)+' s':(ms/60000).toFixed(1).replace('.',',')+' min');
 // Hora certa: a do servidor. O relógio do celular pode estar errado, então o app mede a diferença e corrige.
-let ajuste=0;
-const agora=()=>Date.now()+ajuste;
+// Date.now é corrigido na página toda porque o login do Supabase também o usa: com o relógio atrasado,
+// ele não renovava o acesso vencido e o painel parava de carregar depois de 1 hora.
+const relogio=Date.now.bind(Date);let ajuste=0;
+Date.now=()=>relogio()+ajuste;
+const agora=()=>Date.now();
+// Consulta sem o login da pessoa: com o acesso vencido, o servidor recusaria até a pergunta da hora.
 async function acertaHora(){
-  const a=Date.now();const {data}=await sb.rpc('hora_servidor');const b=Date.now();
-  if(data&&b>=a&&b-a<10000)ajuste=new Date(data).getTime()-(a+b)/2;
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),5000),a=relogio();
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/rpc/hora_servidor',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:'{}',signal:c.signal});
+    const h=r.ok?new Date(await r.json()).getTime():NaN,b=relogio();
+    if(h&&b>=a&&b-a<10000)ajuste=h-(a+b)/2;
+  }catch(e){}finally{clearTimeout(t)}
 }
 // Horário da pousada (Alagoas, UTC-3, sem horário de verão), qualquer que seja o fuso do celular
 const FUSO='America/Maceio',FUSO_MS=3*36e5;
@@ -731,10 +739,12 @@ $('#pushBtn').addEventListener('click',async()=>{
 
 /* ---------- boot ---------- */
 setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date(agora()).toLocaleTimeString('pt-BR',{timeZone:FUSO})},15000);
-if('serviceWorker' in navigator&&!location.hash.match(/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/))navigator.serviceWorker.register('sw.js').catch(()=>{});
+const telaHospede=/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/.test(location.hash);
+if('serviceWorker' in navigator&&!telaHospede)navigator.serviceWorker.register('sw.js').catch(()=>{});
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;const tinha=MA;if(MA){MA.desliga();MA=null}if(chan){sb.removeChannel(chan);chan=null}ORD={};if(tinha)route()}});
-acertaHora();
+const horaCerta=acertaHora();
 // ao voltar para o app, confere a hora de novo: o relógio pode ter mudado
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)acertaHora().then(()=>{if(curView==='painel')renderPanel()})});
-route();
+// a equipe só entra com a hora certa, para o login saber se o acesso venceu; o hóspede não espera
+if(telaHospede)route();else horaCerta.then(route);
 }
