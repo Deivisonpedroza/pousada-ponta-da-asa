@@ -72,6 +72,14 @@ main{max-width:1240px;margin:auto;padding:16px}
 .rest.pronto{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}
 .st.entregue{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .st.cancelado{background:color-mix(in srgb,var(--mut) 18%,transparent);color:var(--mut)}
+.etapas{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:6px;margin:10px 0 8px;font-size:13px;color:var(--mut)}
+.etapas i{display:block;height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-bottom:4px}
+.etapas .ok i{background:var(--ok)}.etapas .ok{color:var(--ok);font-weight:600}
+.etapas .on{color:var(--sea2);font-weight:700}
+.etapas .on i{background:color-mix(in srgb,var(--sea2) 22%,transparent)}
+.etapas .on i::after{content:"";display:block;width:45%;height:100%;border-radius:99px;background:var(--sea2);animation:prep 1.8s ease-in-out infinite}
+@keyframes prep{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
+@media(prefers-reduced-motion:reduce){.etapas .on i::after{animation:none}}
 /* panel */
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .chip{border-radius:99px;padding:8px 14px;min-height:40px}
@@ -403,6 +411,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261227c"></script>
+<script src="app.js?v=20261227d"></script>
 </body>
 </html>

@@ -30,7 +30,10 @@ const MITEM={};MENU.forEach(s=>s.itens.forEach(i=>MITEM[s.setor+'|'+i.n]={...i,s
 const NO_REST='SERVIR NO RESTAURANTE';
 const noRest=(tipo,setor)=>tipo==='chale'&&setor==='garcom';
 // Pedido do cardápio feito no chalé passa por "pronto": a equipe avisa e o hóspede vem à mesa livre do restaurante.
-const temPronto=(tipo,setor,itens)=>noRest(tipo,setor)&&itens.some(i=>i.p!=null);
+const doCard=itens=>itens.some(i=>i.p!=null);
+const temPronto=(tipo,setor,itens)=>noRest(tipo,setor)&&doCard(itens);
+// Só chama o garçom (sem itens do cardápio) fora do chalé: alguém vai até a pessoa anotar ou levar a conta.
+const soChama=(tipo,setor,itens)=>setor==='garcom'&&!noRest(tipo,setor)&&itens.length>0&&!doCard(itens);
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -223,9 +226,9 @@ async function send(itens,obs,forceSetor){
     const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:noRest(curLoc.tipo,s)?(NO_REST+(obs?'. '+obs:'')).slice(0,300):obs||'',acesso:acTok()}));
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
-    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:temPronto(r.tipo,r.setor,r.itens)});
+    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:doCard(r.itens),chama:soChama(r.tipo,r.setor,r.itens)});
     saveMine();renderMine();
-    toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Aguarde a confirmação nesta tela.');
+    toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.some(r=>doCard(r.itens))?'Pedido enviado. Acompanhe o preparo nesta tela.':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Aguarde a confirmação nesta tela.');
     return true;
   }finally{sending=false}
 }
@@ -243,12 +246,24 @@ $('#ouvBtn').addEventListener('click',()=>{
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
 const STLABEL={novo:'Recebido',aceito:'Anotado, aguarde',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
+const stTxt=o=>o.status==='aceito'?(o.card?'Preparando':o.rest?'Em atendimento':o.chama?'Garçom a caminho':STLABEL.aceito):STLABEL[o.status]||'';
+// Etapas do pedido do cardápio. O app não sabe quanto falta, por isso a barra só se move, sem porcentagem nem tempo.
+// Sem o toque "Pronto para servir", o pedido passa de Preparando direto para Entregue.
+function etapas(o){
+  if(!o.card||!['novo','aceito','pronto'].includes(o.status))return '';
+  const nomes=['Anotado','Preparando',o.rest||o.status==='pronto'?'Pronto':'Entregue'];
+  const feitas={novo:0,aceito:1,pronto:3}[o.status],atual=o.status==='aceito'?1:-1;
+  return `<div class="etapas" role="img" aria-label="${o.status==='novo'?'Aguardando alguém anotar o pedido':'Etapa atual: '+(atual===1?'Preparando':'Pronto')}">${nomes.map((n,i)=>`<div class="${i<feitas?'ok':i===atual?'on':''}"><i></i><span>${n}</span></div>`).join('')}</div>`;
+}
+let mineHtml='';
 function renderMine(){
   const list=Object.entries(mine).sort((a,b)=>b[1].criadoEm-a[1].criadoEm);
-  $('#mine').innerHTML=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${o.rest&&o.status==='aceito'?(o.card?'Em preparo':'Em atendimento'):STLABEL[o.status]||''}</span></div>${o.status==='pronto'?'<div class="rest pronto">Seu pedido está pronto! Venha ao restaurante e escolha uma mesa livre. Servimos você lá.</div>':''}<div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
+  const html=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${stTxt(o)}</span></div>${etapas(o)}${o.status==='pronto'?`<div class="rest pronto">${o.rest?'Seu pedido está pronto! Venha ao restaurante e escolha uma mesa livre. Servimos você lá.':'Seu pedido está pronto! Já vamos levar até você.'}</div>`:''}<div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
+  // a consulta roda a cada 10 s: só redesenha se algo mudou, para a barra não recomeçar
+  if(html!==mineHtml){mineHtml=html;$('#mine').innerHTML=html}
 }
-function avisaPronto(){
-  toast('Seu pedido está pronto! Venha ao restaurante.');beep();
+function avisaPronto(rest){
+  toast(rest?'Seu pedido está pronto! Venha ao restaurante.':'Seu pedido está pronto! Já vamos levar até você.');beep();
   try{navigator.vibrate&&navigator.vibrate([300,120,300])}catch(e){}
   $('#mine').scrollIntoView({behavior:'smooth',block:'center'});
 }
@@ -260,9 +275,9 @@ async function pollMine(){
   const ids=Object.keys(mine).filter(k=>!['entregue','cancelado'].includes(mine[k].status)).slice(0,50);
   if(ids.length){
     const {data}=await sb.rpc('status_meus',{ids});
-    let ficouPronto=false;
-    (data||[]).forEach(r=>{if(mine[r.id]){if(r.status==='pronto'&&mine[r.id].status!=='pronto')ficouPronto=true;mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
-    saveMine();if(curView==='hospede'){renderMine();if(ficouPronto)avisaPronto()}
+    let ficouPronto=null;
+    (data||[]).forEach(r=>{if(mine[r.id]){if(r.status==='pronto'&&mine[r.id].status!=='pronto')ficouPronto=mine[r.id];mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
+    saveMine();if(curView==='hospede'){renderMine();if(ficouPronto)avisaPronto(ficouPronto.rest)}
   }
   if(curView==='hospede')pollT=setTimeout(pollMine,10000);
 }
@@ -371,7 +386,7 @@ function ordCard(o){
   const age=(o.status==='entregue'?(o.entregueEm-o.criadoEm):(Date.now()-o.criadoEm));
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
   const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)} · lançar na Meep</div>`:''}`:'';
-  const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest?(o.itens.some(i=>i.p!=null)?'Aceitar pedido':'Vou atender'):'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
+  const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest&&doCard(o.itens)?'Aceitar pedido':rest||soChama(o.tipo,o.setor,o.itens)?'Vou atender':'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'&&temPronto(o.tipo,o.setor,o.itens)?`<button class="pri" data-a="pronto" data-id="${esc(o.id)}">Pronto para servir</button>`
     :o.status==='pronto'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">Servido na mesa</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
