@@ -40,8 +40,17 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const toast=m=>{if(MA)MA.aviso(m);const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)};
 const mins=ms=>ms==null?'—':(ms<60000?Math.round(ms/1000)+' s':(ms/60000).toFixed(1).replace('.',',')+' min');
-const hhmm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-const startToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+// Hora certa: a do servidor. O relógio do celular pode estar errado, então o app mede a diferença e corrige.
+let ajuste=0;
+const agora=()=>Date.now()+ajuste;
+async function acertaHora(){
+  const a=Date.now();const {data}=await sb.rpc('hora_servidor');const b=Date.now();
+  if(data&&b>=a&&b-a<10000)ajuste=new Date(data).getTime()-(a+b)/2;
+}
+// Horário da pousada (Alagoas, UTC-3, sem horário de verão), qualquer que seja o fuso do celular
+const FUSO='America/Maceio',FUSO_MS=3*36e5;
+const hhmm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:FUSO});
+const startToday=()=>Math.floor((agora()-FUSO_MS)/864e5)*864e5+FUSO_MS;
 const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
@@ -64,7 +73,7 @@ async function modoAudio(){
   if(me&&(on||ls.get('pda_modo_audio','')))ls.set('pda_modo_audio',on?'1':'');
   if(!on){if(MA){MA.desliga();MA=null}return}
   if(MA)return;
-  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,agora:()=>Date.now(),inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
+  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
     avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
 function modoAudioEntrar(v){
@@ -144,6 +153,7 @@ $('#esperaSair').addEventListener('click',()=>location.hash='sair');
 
 /* ---------- orders (staff) ---------- */
 async function loadOrders(){
+  await acertaHora();
   const since=new Date(startToday()-7*864e5).toISOString();
   const n={};
   const p=await sb.from('pedidos').select('*').gte('criado_em',since).order('criado_em',{ascending:false}).limit(1000);
@@ -248,7 +258,7 @@ async function send(itens,obs,forceSetor){
     const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:noRest(curLoc.tipo,s)?(NO_REST+(obs?'. '+obs:'')).slice(0,300):obs||'',acesso:acTok()}));
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
-    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:doCard(r.itens),chama:soChama(r.tipo,r.setor,r.itens)});
+    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:agora(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:doCard(r.itens),chama:soChama(r.tipo,r.setor,r.itens)});
     saveMine();renderMine();
     toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.some(r=>doCard(r.itens))?'Pedido enviado. Acompanhe o preparo nesta tela.':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Aguarde a confirmação nesta tela.');
     return true;
@@ -264,7 +274,7 @@ $('#ouvBtn').addEventListener('click',()=>{
     const r={id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),categoria:otipo,obs:t,acesso:acTok()};
     const {error}=await sb.from('ouvidoria').insert(r);
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitas mensagens seguidas. Espere alguns minutos.','Não foi possível enviar. Tente de novo.'));return}
-    mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''};saveMine();renderMine();
+    mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:agora(),status:'novo',atendente:''};saveMine();renderMine();
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
 const STLABEL={novo:'Recebido',aceito:'Anotado, aguarde',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
@@ -401,11 +411,11 @@ function checkNew(){
   if(seen&&me&&me.em_servico!==false&&ids.some(i=>!seen.has(i))){beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
   seen=new Set(ids);
 }
-function tier(o){const a=Date.now()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
+function tier(o){const a=agora()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
 function ordCard(o){
   const rest=noRest(o.tipo,o.setor),obs=rest&&o.obs.startsWith(NO_REST)?o.obs.slice(NO_REST.length).replace(/^\. /,''):o.obs;
   const adm=o.setor==='administracao';
-  const age=(o.status==='entregue'?(o.entregueEm-o.criadoEm):(Date.now()-o.criadoEm));
+  const age=Math.max(0,(o.status==='entregue'?o.entregueEm:agora())-o.criadoEm);
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
   const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)} · lançar na Meep</div>`:''}`:'';
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest&&doCard(o.itens)?'Aceitar pedido':rest||soChama(o.tipo,o.setor,o.itens)?'Vou atender':'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
@@ -433,10 +443,10 @@ function renderPanel(){
 async function act(a,id){
   const o=ORD[id];if(!o)return;
   const table=o.setor==='administracao'?'ouvidoria':'pedidos';
-  const now=new Date().toISOString();let ch;
-  if(a==='aceitar')ch={status:'aceito',aceito_em:now,atendente:me.nome};
+  let ch;// aceito_em e entregue_em são carimbados pelo banco (trigger carimba_horas)
+  if(a==='aceitar')ch={status:'aceito',atendente:me.nome};
   if(a==='pronto')ch={status:'pronto'};
-  if(a==='entregar')ch={status:'entregue',entregue_em:now,atendente:o.atendente||me.nome};
+  if(a==='entregar')ch={status:'entregue',atendente:o.atendente||me.nome};
   if(a==='cancelar')ch={status:'cancelado',atendente:me.nome};
   const {data,error}=await sb.from(table).update(ch).eq('id',id).select().maybeSingle();
   if(error||!data){toast('Não salvou. Tente de novo.');return}
@@ -451,7 +461,7 @@ function renderReport(){
   const done=all.filter(o=>o.entregueEm);const acc=all.filter(o=>o.aceitoEm);
   const tAcc=avg(acc.map(o=>o.aceitoEm-o.criadoEm)),tDone=avg(done.map(o=>o.entregueEm-o.criadoEm));
   const in10=done.length?Math.round(done.filter(o=>o.entregueEm-o.criadoEm<=600000).length/done.length*100):null;
-  const late=all.filter(o=>!o.entregueEm&&Date.now()-o.criadoEm>600000).length;
+  const late=all.filter(o=>!o.entregueEm&&agora()-o.criadoEm>600000).length;
   const ouv=Object.values(ORD).filter(o=>o.setor==='administracao'&&o.status==='novo').length;
   $('#repTitle').textContent=all.length?(tDone!=null?`Hoje: ${all.length} pedidos, entregues em ${mins(tDone)} em média`:`Hoje: ${all.length} pedidos, nenhum entregue ainda`):'Nenhum pedido hoje ainda';
   const k=[['Pedidos hoje',all.length],['Até alguém aceitar',mins(tAcc)],['Até entregar',mins(tDone)],['Entregues em até 10 min',in10==null?'—':in10+'%']];
@@ -579,14 +589,14 @@ const toLocalInput=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate
 const fmtData=d=>d.toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function loadChales(){
   const [{data,error},ac]=await Promise.all([sb.from('estadias').select('*'),
-    sb.from('acessos_cliente').select('id,codigo,tipo,local,nome,pulseira,ate,criado_em').gt('ate',new Date().toISOString()).order('criado_em',{ascending:false})]);
+    sb.from('acessos_cliente').select('id,codigo,tipo,local,nome,pulseira,ate,criado_em').gt('ate',new Date(agora()).toISOString()).order('criado_em',{ascending:false})]);
   if(error){$('#chRows').innerHTML='<p class="muted">Não carregou. Recarregue a página.</p>';return}
-  const E=Object.fromEntries((data||[]).map(r=>[r.local,r]));const agora=new Date();
+  const E=Object.fromEntries((data||[]).map(r=>[r.local,r]));const hoje=new Date(agora());
   const pode=!!me&&(me.papel==='admin'||me.papel==='recepcao');
   $('#chAviso').classList.toggle('hidden',pode);
   const cod=Object.fromEntries((ac.data||[]).filter(a=>a.tipo==='chale').map(a=>[a.local,a.codigo]));
   renderDayUse(ac,pode);loadExigencia();
-  $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>agora;
+  $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>hoje;
     return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}${cod[l.id]?` · Código <b>${esc(cod[l.id])}</b>`:''}`:'Sem hóspede: QR desligado'}</div></div>
     <div class="acts">${!pode?'':on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
   $('#chRows').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>acaoChale(b.dataset.a,b.dataset.l,E[b.dataset.l])));
@@ -594,18 +604,18 @@ async function loadChales(){
 async function acaoChale(a,l,e){
   const nome=LOCS.find(x=>x.id===l).nome;
   if(a==='sair'){if(!confirmar(`Encerrar a hospedagem do ${nome}? O QR do chalé desliga na hora.`))return;
-    const {error}=await sb.from('estadias').upsert({local:l,ate:new Date().toISOString(),hospede:null,atualizado_por:me.user_id,atualizado_em:new Date().toISOString()});
+    const {error}=await sb.from('estadias').upsert({local:l,ate:new Date(agora()).toISOString(),hospede:null,atualizado_por:me.user_id,atualizado_em:new Date(agora()).toISOString()});
     if(error)toast('Não salvou');loadChales();return}
-  let d;if(e&&e.ate&&new Date(e.ate)>new Date())d=new Date(e.ate);else{d=new Date();d.setDate(d.getDate()+1);d.setHours(12,0,0,0)}
+  let d;if(e&&e.ate&&new Date(e.ate)>new Date(agora()))d=new Date(e.ate);else{d=new Date(agora());d.setDate(d.getDate()+1);d.setHours(12,0,0,0)}
   $('#ciNome').textContent=nome;$('#ciAte').value=toLocalInput(d);$('#ciHosp').value=a==='mudar'&&e?e.hospede||'':'';
   const dlg=$('#ciDlg');
   dlg.onclose=async()=>{if(dlg.returnValue!=='ok')return;const ate=new Date($('#ciAte').value);
-    if(isNaN(ate)||ate<=new Date()){toast('O check-out tem que ser depois de agora');return}
-    if(ate-new Date()>60*864e5){toast('Máximo de 60 dias');return}
-    const {error}=await sb.from('estadias').upsert({local:l,ate:ate.toISOString(),hospede:$('#ciHosp').value.trim().slice(0,40)||null,atualizado_por:me.user_id,atualizado_em:new Date().toISOString()});
+    if(isNaN(ate)||ate<=new Date(agora())){toast('O check-out tem que ser depois de agora');return}
+    if(ate-agora()>60*864e5){toast('Máximo de 60 dias');return}
+    const {error}=await sb.from('estadias').upsert({local:l,ate:ate.toISOString(),hospede:$('#ciHosp').value.trim().slice(0,40)||null,atualizado_por:me.user_id,atualizado_em:new Date(agora()).toISOString()});
     if(error){toast('Não salvou');loadChales();return}
     toast('Check-in feito. O QR do chalé está ligado.');loadChales();
-    const {data:c}=await sb.from('acessos_cliente').select('codigo').eq('tipo','chale').eq('local',l).gt('ate',new Date().toISOString()).maybeSingle();
+    const {data:c}=await sb.from('acessos_cliente').select('codigo').eq('tipo','chale').eq('local',l).gt('ate',new Date(agora()).toISOString()).maybeSingle();
     if(c)mostraCodigo(nome,c.codigo,'Para pedir nas mesas, na piscina e na praia. Vale até o check-out.')};
   dlg.showModal();
 }
@@ -691,8 +701,11 @@ $('#pushBtn').addEventListener('click',async()=>{
 });
 
 /* ---------- boot ---------- */
-setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date().toLocaleTimeString('pt-BR')},15000);
+setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date(agora()).toLocaleTimeString('pt-BR',{timeZone:FUSO})},15000);
 if('serviceWorker' in navigator&&!location.hash.match(/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/))navigator.serviceWorker.register('sw.js').catch(()=>{});
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;const tinha=MA;if(MA){MA.desliga();MA=null}if(chan){sb.removeChannel(chan);chan=null}ORD={};if(tinha)route()}});
+acertaHora();
+// ao voltar para o app, confere a hora de novo: o relógio pode ter mudado
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)acertaHora().then(()=>{if(curView==='painel')renderPanel()})});
 route();
 }
