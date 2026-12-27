@@ -1,0 +1,219 @@
+/* Modo áudio do painel da equipe: figuras grandes, poucos botões e leitura em voz alta.
+   Só é carregado para quem tem o modo ligado na tela Equipe. Sem este arquivo, o app mostra o painel normal. */
+(function(){
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CSS=`
+body.ma #nav,body.ma #v-painel{display:none!important}
+#ma{max-width:560px;margin:0 auto;padding-bottom:40px}
+#ma button,#maEntrar button{width:100%;border-radius:22px;font-family:Sora,sans-serif;font-weight:700;font-size:22px;min-height:84px;display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px}
+#ma button .f,#maEntrar button .f{font-size:44px;line-height:1}
+#ma .ouvir,#maEntrar .ouvir{background:#f69a6b;color:#014553;border-color:#f69a6b;min-height:104px;font-size:26px}
+#ma .falando{animation:maf 1s ease-in-out infinite}
+@keyframes maf{50%{box-shadow:0 0 0 8px rgba(246,154,107,.4)}}
+#ma .vou{background:#007c96;color:#fff;border-color:#007c96}
+#ma .fim{background:#18794e;color:#fff;border-color:#18794e}
+#ma .nao{background:#b3261e;color:#fff;border-color:#b3261e}
+#ma .dois{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#ma .cx{background:var(--card);border:4px solid var(--cor);border-radius:26px;padding:14px;margin-bottom:22px;overflow:hidden}
+#ma .cx.meu{border-style:dashed}
+#ma .cx.tarde{animation:mat 1.2s infinite}
+@keyframes mat{50%{box-shadow:0 0 0 8px rgba(196,50,10,.45)}}
+#ma .lugar{display:flex;align-items:center;justify-content:center;gap:16px;background:var(--cor);color:#fff;margin:-15px -15px 12px;padding:11px 15px}
+#ma .lugar .f{font-size:60px;line-height:1.1}
+#ma .lugar .n{font-family:Sora,sans-serif;font-weight:700;font-size:76px;line-height:1}
+#ma .nome{text-align:center;font-size:18px;font-weight:600}
+#ma .oque{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}
+#ma .it{width:132px;text-align:center;font-size:15px;line-height:1.25;font-weight:600;position:relative}
+#ma .it .f{display:grid;place-items:center;height:108px;font-size:84px;line-height:1}
+#ma .it img{width:132px;height:108px;object-fit:cover;border-radius:16px;display:block}
+#ma .it .q{position:absolute;top:-6px;right:-4px;background:#014553;color:#fff;border:3px solid var(--card);border-radius:99px;min-width:44px;height:44px;display:grid;place-items:center;font-size:24px;font-family:Sora,sans-serif}
+#ma .rel{text-align:center;font-size:34px;line-height:1.2}
+#ma .vazio{text-align:center;padding:34px 10px}#ma .vazio .f{font-size:110px;line-height:1.2}
+#ma .faixa{border-radius:22px;padding:12px;text-align:center;font-size:18px;font-weight:700;background:var(--card);border:3px solid #a15c00;margin-bottom:14px}
+#ma .faixa .f{font-size:54px;line-height:1.2;display:block}
+#maEntrar{max-width:440px;margin:16px auto;text-align:center}
+#maEntrar .tentar{background:#007c96;color:#fff;border-color:#007c96}
+@media(prefers-reduced-motion:reduce){#ma .falando,#ma .cx.tarde{animation:none}}`;
+
+const COR={manutencao:'#a84300',garcom:'#00687f',governanca:'#6b3fa0',recepcao:'#1f4fa3'};
+const SETOR={manutencao:'Manutenção',garcom:'Garçom',governanca:'Governança',recepcao:'Recepção'};
+const REDE='<svg viewBox="0 0 64 64" width="62" height="62" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><path d="M8 6v52M56 6v52M8 18c8 34 40 34 48 0M8 18c14 14 34 14 48 0"/></svg>';
+const FIG={
+  'garcom|Quero pedir':'🙋','garcom|Chamar garçom':'🙋','garcom|Fechar a conta':'🧾',
+  'governanca|Toalha de piscina':'🏊','governanca|Arrumar o quarto':'🛏️','governanca|Outros pedidos':'🧺',
+  'manutencao|Ar-condicionado':'❄️','manutencao|Chuveiro':'🚿','manutencao|Energia':'💡','manutencao|TV e Wi‑Fi':'📺','manutencao|Outros':'🔧',
+};
+const FIGSETOR={garcom:'🍽️',governanca:'🧺',manutencao:'🔧',recepcao:'✉️'};
+function lugar(id){
+  const n=(/-(\d+)$/.exec(id)||[])[1]||'';
+  const f=id.startsWith('chale')?'🏠':id.startsWith('restaurante')?'🍽️':id.startsWith('piscina')?'🏊':id.startsWith('barco')?'⛵':id==='redario'?REDE:id==='sinuca'?'🎱':id.startsWith('cabana')?'🛖':'🏖️';
+  return {f,n};
+}
+
+/* ---------- voz ---------- */
+const sint=window.speechSynthesis||null;
+let voz=null,fila=[],vez=0,falandoJa=false;
+function achaVoz(){
+  if(!sint)return;
+  const l=v=>String(v.lang||'').replace('_','-').toLowerCase(),vs=sint.getVoices()||[];
+  voz=vs.find(v=>l(v)==='pt-br'&&v.localService)||vs.find(v=>l(v)==='pt-br')||vs.find(v=>l(v).startsWith('pt'))||null;
+}
+if(sint){achaVoz();try{sint.addEventListener('voiceschanged',achaVoz)}catch(e){sint.onvoiceschanged=achaVoz}}
+// frases curtas: alguns celulares cortam leituras longas no meio
+function partes(t){
+  const r=[];
+  String(t).replace(/\p{Extended_Pictographic}|\uFE0F/gu,'').split(/(?<=[.!?;:])\s+|\n+/).forEach(f=>{
+    while(f.length>160){let c=f.lastIndexOf(' ',160);if(c<40)c=160;r.push(f.slice(0,c));f=f.slice(c)}
+    if(/[\p{L}\p{N}]/u.test(f))r.push(f.trim());
+  });
+  return r;
+}
+function cala(){vez++;fila=[];falandoJa=false;if(sint)sint.cancel()}
+function diz(t,fim){
+  if(!sint){fim&&fim(false);return}
+  cala();achaVoz();const v=vez,ps=partes(t);let i=0,ok=true,limite=0;falandoJa=true;
+  const prox=()=>{
+    clearTimeout(limite);
+    if(v!==vez)return;
+    if(!ok||i>=ps.length){fila=[];falandoJa=false;fim&&fim(ok);return}
+    const u=new SpeechSynthesisUtterance(ps[i++]);
+    u.lang='pt-BR';if(voz)u.voice=voz;u.rate=.92;
+    let foi=false;const segue=k=>()=>{if(foi)return;foi=true;if(!k)ok=false;prox()};u.onend=segue(true);u.onerror=segue(false);
+    fila=[u];// a referência evita que o navegador descarte a fala no meio
+    limite=setTimeout(()=>{if(v===vez){ok=false;prox()}},30000);// navegador que não avisa o fim da fala
+    sint.speak(u);
+  };
+  prox();
+}
+
+/* ---------- textos falados ---------- */
+const limpa=s=>String(s).replace(/[\u2010-\u2015]/g,'-').replace(/\s*·\s*/g,', ').replace(/Wi-Fi/gi,'uai fai');
+function quando(o){const m=Math.floor((Date.now()-o.criadoEm)/60000);return m<1?'Pedido de agora.':m===1?'Pedido há 1 minuto.':m<60?`Pedido há ${m} minutos.`:m<120?'Pedido há mais de uma hora.':'Pedido há mais de duas horas.'}
+const itensFala=o=>o.itens.map(i=>(+i.q>1?i.q+' unidades de ':'')+limpa(i.n)).join('. ');
+
+function cria(c){
+  if(!document.getElementById('maCss')){const s=document.createElement('style');s.id='maCss';s.textContent=CSS;document.head.appendChild(s)}
+  document.body.classList.add('ma');
+  const el=document.createElement('div');el.id='ma';document.querySelector('main').appendChild(el);
+  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[];const vistos=new Set();
+
+  const recado=o=>o.obs.startsWith(c.NO_REST)?o.obs.slice(c.NO_REST.length).replace(/^\. /,''):o.obs;
+  const rest=o=>c.noRest(o.tipo,o.setor);
+  const total=o=>o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
+  // no aviso automático não entram o nome nem o recado do hóspede, que podem ser ouvidos por quem está perto
+  const resumo=o=>`${limpa(o.localNome)}. ${SETOR[o.setor]||''}. ${o.itens.length?itensFala(o):'Recado'}.`;
+  function completo(o){
+    const t=total(o),r=recado(o);
+    return [limpa(o.localNome)+'.',(SETOR[o.setor]||'')+'.',o.itens.length?itensFala(o)+'.':'',
+      rest(o)?'Servir no restaurante, não no chalé.':'',
+      r?`O hóspede escreveu: ${limpa(r)}.`:'',o.nome?`Quem pediu: ${o.nome}.`:'',o.pulseira?`Pulseira ${o.pulseira}.`:'',
+      t?`Total: ${t.toFixed(2).replace('.',',').replace(/,00$/,'')} reais. Lançar na Meep.`:'',quando(o),
+      o.status==='novo'?'Para atender, toque no botão azul.':o.status==='aceito'&&c.temPronto(o.tipo,o.setor,o.itens)?'Quando a comida estiver pronta, toque no botão azul.':'Quando terminar, toque no botão verde.',
+    ].filter(Boolean).join(' ');
+  }
+  function lista(){
+    const t0=c.inicioDoDia(),me=c.me();
+    const all=Object.values(c.pedidos()).filter(o=>o.criadoEm>=t0&&COR[o.setor]).sort((a,b)=>a.criadoEm-b.criadoEm);
+    return {novos:all.filter(o=>o.status==='novo'),meus:all.filter(o=>['aceito','pronto'].includes(o.status)&&o.atendente===me.nome)};
+  }
+  function item(o,i){
+    const foto=c.foto(i.n),f=FIG[o.setor+'|'+i.n]||FIGSETOR[o.setor];
+    return `<div class="it">${foto?`<img alt="" src="${esc(foto)}" data-f="${f}">`:`<span class="f" aria-hidden="true">${f}</span>`}${+i.q>1?`<span class="q">${esc(i.q)}</span>`:''}${esc(i.n)}</div>`;
+  }
+  function cartao(o){
+    const l=lugar(o.local),min=Math.floor((Date.now()-o.criadoEm)/60000),meu=o.status!=='novo';
+    const b=(cl,a,f,t)=>`<button class="${cl}" data-m="${a}" data-id="${esc(o.id)}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
+    const acao=confirma===o.id?`<div class="dois">${b('fim','sim','✅','Sim')}${b('nao','naoAinda','✕','Não')}</div>`
+      :!meu?b('vou','aceitar','👍','Vou atender')
+      :o.status==='aceito'&&c.temPronto(o.tipo,o.setor,o.itens)?b('vou','pronto','🛎️','Pronto para servir')
+      :b('fim','fim','✅','Terminei');
+    return `<div class="cx${meu?' meu':min>=5?' tarde':''}" style="--cor:${COR[o.setor]}">
+      <div class="lugar"><span class="f" aria-hidden="true">${l.f}</span>${l.n?`<span class="n">${l.n}</span>`:''}</div>
+      <div class="nome">${esc(o.localNome)}</div>
+      <div class="oque">${o.itens.length?o.itens.map(i=>item(o,i)).join(''):`<div class="it"><span class="f" aria-hidden="true">✉️</span>Recado</div>`}</div>
+      ${rest(o)?'<div class="rel" role="img" aria-label="Servir no restaurante, não no chalé">🏠❌ ➡️ 🍽️✅</div>':''}
+      ${meu?'':`<div class="rel" aria-label="${min} minutos de espera">${min>=5?'⏰🔴':min>=2?'⏰🟡':'⏰🟢'}</div>`}
+      ${b('ouvir'+(falando===o.id?' falando':''),'ouvir',falando===o.id?'⏹️':'🔊',falando===o.id?'Parar':'Ouvir')}${acao}</div>`;
+  }
+  function render(){
+    const ativo=c.visivel();el.classList.toggle('hidden',!ativo);
+    if(!ativo){if(falando){falando=null;cala()}return}
+    confere();
+    const {novos,meus}=lista(),me=c.me();
+    const g=(m,f,t,cl)=>`<button class="${cl}" data-m="${m}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
+    let h='';
+    if(!sint)h+='<div class="faixa"><span class="f">🔇</span>Este navegador não lê em voz alta</div>';
+    if(semNet)h+='<div class="faixa"><span class="f">📵</span>Sem internet</div>';
+    if(me.em_servico===false)h+='<div class="faixa"><span class="f">🌙</span>Folga</div>';
+    if(c.podeInstalar())h+=g('instalar','📲','Instalar','vou');
+    if(!c.avisosLigados())h+=g('avisos','🔔','Ligar avisos','vou');
+    h+=novos.map(cartao).join('')+meus.map(cartao).join('');
+    if(!novos.length&&!meus.length&&!semNet)h+=`<div class="vazio"><div class="f" aria-hidden="true">😎👍</div><b>Nenhum pedido agora</b></div>${g('nada','🔊','Ouvir','ouvir')}`;
+    if(h!==html){
+      html=h;el.innerHTML=h;
+      el.querySelectorAll('img[data-f]').forEach(i=>i.addEventListener('error',()=>{const s=document.createElement('span');s.className='f';s.textContent=i.dataset.f;i.replaceWith(s)}));
+    }
+  }
+  function fala(t,id){falando=id||null;render();diz(t,()=>{if(falando===(id||null)){falando=null;render()}})}
+  // o navegador só deixa falar sozinho depois do primeiro toque na tela; antes disso, o botão Ouvir resolve
+  function confere(){
+    if(c.me().em_servico===false||!c.visivel()||document.hidden)return;
+    const n=lista().novos.filter(o=>!vistos.has(o.id));if(!n.length)return;
+    n.forEach(o=>vistos.add(o.id));
+    const parado=!esperando.length;esperando.push(...n.map(o=>o.id));if(parado)setTimeout(anuncia,900);
+  }
+  function anuncia(){
+    if(falandoJa){setTimeout(anuncia,1000);return}
+    const n=esperando.map(id=>c.pedidos()[id]).filter(o=>o&&o.status==='novo');esperando=[];
+    if(!n.length||document.hidden||!c.visivel())return;
+    diz((n.length>1?`${n.length} pedidos novos. `:'Pedido novo. ')+n.slice(0,3).map(resumo).join(' '));
+  }
+  el.addEventListener('click',async e=>{
+    const b=e.target.closest('button[data-m]');if(!b)return;
+    c.ligaSom();
+    const m=b.dataset.m,id=b.dataset.id,o=id&&c.pedidos()[id];
+    if(m==='nada'){diz('Nenhum pedido agora.');return}
+    if(m==='avisos'){diz('Se o celular perguntar, toque em permitir.');c.ligaAvisos();setTimeout(render,3000);return}
+    if(m==='instalar'){c.instala();return}
+    if(!o)return;
+    if(m==='ouvir'){if(falando===id){falando=null;cala();render()}else fala(completo(o),id);return}
+    if(m==='fim'){confirma=id;fala(`Terminou ${limpa(o.localNome)}? Se terminou, toque no verde. Se ainda não, toque no vermelho.`);return}
+    if(m==='naoAinda'){confirma=null;fala('Tudo bem. O pedido continua com você.');return}
+    if(ocupado)return;
+    if(m==='aceitar'&&o.status!=='novo'){fala('Outra pessoa já pegou este pedido.');return}
+    ocupado=true;
+    try{
+      const alvo={aceitar:'aceito',pronto:'pronto',sim:'entregue'}[m];
+      await c.act({aceitar:'aceitar',pronto:'pronto',sim:'entregar'}[m],id);
+      const n=c.pedidos()[id];
+      confirma=null;
+      if(n&&n.status===alvo)fala(m==='aceitar'?`Certo. ${limpa(o.localNome)} é com você.`:m==='pronto'?'Certo. Está marcado como pronto. Depois de servir, toque no botão verde.':'Muito bem. Pedido terminado.');
+      else render();
+    }catch(_){confirma=null;fala('Não salvou. Tente de novo.')}
+    finally{ocupado=false}
+  });
+  const volta=()=>{if(!document.hidden)c.recarrega();else{falando=null;cala()}};
+  document.addEventListener('visibilitychange',volta);
+  return {
+    render,atualiza(){semNet=false;render()},
+    semInternet(){if(!semNet){semNet=true;render();diz('Sem internet. Os pedidos podem estar atrasados.')}},
+    aviso(t){diz(t)},
+    desliga(){cala();document.removeEventListener('visibilitychange',volta);document.body.classList.remove('ma');el.remove()},
+  };
+}
+
+/* tela de entrada: para quem usa o modo áudio neste aparelho e perdeu o acesso ou a conexão */
+const ENTRAR='O aplicativo não conseguiu entrar. Toque no botão azul para tentar de novo. Se não entrar, procure o administrador e peça um novo acesso. Ele mostra um quadrado de pontinhos no celular dele. Aponte a câmera do seu celular para esse quadrado.';
+function telaEntrar(ligada){
+  let el=document.getElementById('maEntrar');
+  if(!ligada){if(el){el.remove();cala()}return}
+  if(el)return;
+  if(!document.getElementById('maCss')){const s=document.createElement('style');s.id='maCss';s.textContent=CSS;document.head.appendChild(s)}
+  el=document.createElement('div');el.id='maEntrar';
+  el.innerHTML='<button class="ouvir"><span class="f" aria-hidden="true">🔊</span>Ouvir</button><button class="tentar"><span class="f" aria-hidden="true">🔄</span>Tentar de novo</button>';
+  document.querySelector('main').prepend(el);
+  el.querySelector('.ouvir').addEventListener('click',()=>diz(ENTRAR));
+  el.querySelector('.tentar').addEventListener('click',()=>location.reload());
+}
+window.ModoAudio={cria,telaEntrar};
+})();

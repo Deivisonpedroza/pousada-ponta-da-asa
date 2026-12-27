@@ -38,7 +38,7 @@ const soChama=(tipo,setor,itens)=>setor==='garcom'&&!noRest(tipo,setor)&&itens.l
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)};
+const toast=m=>{if(MA)MA.aviso(m);const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)};
 const mins=ms=>ms==null?'—':(ms<60000?Math.round(ms/1000)+' s':(ms/60000).toFixed(1).replace('.',',')+' min');
 const hhmm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 const startToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
@@ -54,6 +54,25 @@ const STAFFV=['painel','relatorio','chales','qrcodes','equipe'];
 const INSTAGRAM='pontadaasapousada';// ex.: 'pontadaasa' (sem @)
 const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
+/* ---------- modo áudio ---------- */
+// Tela alternativa do painel, ligada por pessoa na tela Equipe. Se o arquivo não carregar, fica o painel normal.
+let MA=null,maLoad=null;
+const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20261227a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
+const fotoDe=n=>{for(const c of CARDAPIO)for(const it of c.i)if(it[0]===n&&it[2])return CARD_IMG+it[2];return ''};
+async function modoAudio(){
+  const on=!!(me&&me.aprovado&&me.papel==='equipe'&&me.modo_audio);
+  if(me&&(on||ls.get('pda_modo_audio','')))ls.set('pda_modo_audio',on?'1':'');
+  if(!on){if(MA){MA.desliga();MA=null}return}
+  if(MA)return;
+  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
+    avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
+}
+function modoAudioEntrar(v){
+  const precisa=(v==='login'||v==='espera')&&ls.get('pda_modo_audio','')==='1';
+  if(precisa)maArquivo().then(M=>M.telaEntrar(curView==='login'||curView==='espera')).catch(()=>{});
+  else if(window.ModoAudio)window.ModoAudio.telaEntrar(false);
+}
+
 /* ---------- router ---------- */
 async function route(){
   const h=decodeURIComponent(location.hash.slice(1)).split('/')[0]||'inicio';
@@ -66,14 +85,15 @@ async function route(){
   if(STAFFV.includes(v)){
     if(!me||!me.aprovado)v=await ensureStaff()||v;
   }
-  curView=v;
+  if(MA&&v==='instalar')v='painel';
+  curView=v;modoAudioEntrar(v);if(MA)MA.render();
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $('#nav').classList.toggle('hidden',!(me&&me.aprovado)||v==='hospede');
   $('#navEquipe').classList.toggle('hidden',!(me&&me.papel==='admin'));
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
   $('#mode').textContent=v==='hospede'?'Pedido pelo celular':(me&&me.aprovado?'Equipe: '+me.nome:'');
   if(v==='hospede')renderGuest();
-  if(v==='painel'){renderPanel();pushState();pushSync()}
+  if(v==='painel'){renderPanel();pushState().then(()=>MA&&MA.render());pushSync()}
   if(v==='relatorio')renderReport();
   if(v==='qrcodes')renderQR();
   if(v==='chales')loadChales();
@@ -96,6 +116,7 @@ async function ensureStaff(){
   }
   if(!data||!data.aprovado){me=data||null;return 'espera'}
   me=data;$('#staffName').textContent=me.nome;
+  await modoAudio();
   await loadOrders();subscribe();
   return null;
 }
@@ -126,6 +147,7 @@ async function loadOrders(){
   const since=new Date(startToday()-7*864e5).toISOString();
   const n={};
   const p=await sb.from('pedidos').select('*').gte('criado_em',since).order('criado_em',{ascending:false}).limit(1000);
+  if(p.error&&MA){MA.semInternet();return}
   (p.data||[]).forEach(r=>n[r.id]=fromDb(r,false));
   if(me.papel==='admin'){
     const o=await sb.from('ouvidoria').select('*').gte('criado_em',new Date(startToday()-30*864e5).toISOString()).order('criado_em',{ascending:false}).limit(500);
@@ -140,9 +162,9 @@ function subscribe(){
   chan.on('postgres_changes',{event:'*',schema:'public',table:'pedidos'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,false);refresh()}});
   if(me.papel==='admin')chan.on('postgres_changes',{event:'*',schema:'public',table:'ouvidoria'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,true);refresh()}});
   chan.subscribe();
-  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data)me=data;loadOrders()}},60000);
+  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders()}},60000);
 }
-function refresh(){checkNew();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
+function refresh(){checkNew();if(MA)MA.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
 
 /* ---------- guest ---------- */
 const pulse=()=>ls.get('pda_nome','');
@@ -394,6 +416,7 @@ function ordCard(o){
   <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?`<div class="rest${o.status==='pronto'?' pronto':''}">${o.status==='pronto'?'Pronto. Servir em mesa livre do restaurante quando o hóspede chegar':'Servir em mesa livre do restaurante, não no chalé'}</div>`:''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
+  if(MA){MA.render();return}
   renderSetores();
   $('#folgaAviso').classList.toggle('hidden',!(me&&me.em_servico===false));
   const t0=startToday();const isAdm=filt==='administracao';
@@ -459,12 +482,13 @@ async function loadEquipe(){
   const ap=(data||[]).filter(r=>r.aprovado);const on=ap.filter(r=>r.em_servico!==false);
   $('#eqResumo').textContent=`· ${on.length} de ${ap.length} de plantão agora`+(on.length?': '+on.map(r=>r.nome).join(', '):'');
   $('#eqRows').innerHTML=(data||[]).map(r=>`<tr><td>${esc(r.nome)}</td><td>${/^equipe-/.test(r.email)?'<span class="muted">acesso por código</span>':esc(r.email)}</td><td>${r.aprovado?(r.papel==='admin'?'Administrador':r.papel==='recepcao'?'Recepção':'Aprovado'):'<b>Pendente</b>'}</td><td>${r.aprovado?(r.em_servico!==false?`<button class="sea" data-e="folga" data-u="${esc(r.user_id)}">De plantão ✓</button>`:`<button data-e="plantao" data-u="${esc(r.user_id)}">Folga</button>`):'—'}</td><td>${r.user_id===me.user_id?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Entrar em outro aparelho</button>`:
-    (r.aprovado?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Novo acesso</button> <button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:(r.papel==='recepcao'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar recepção</button>`:`<button data-e="recepcao" data-u="${esc(r.user_id)}">Tornar recepção</button>`)+` <button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
+    (r.aprovado?`<button data-e="acesso" data-u="${esc(r.user_id)}" data-n="${esc(r.nome)}">Novo acesso</button> <button data-e="bloquear" data-u="${esc(r.user_id)}">Bloquear</button> ${r.papel==='admin'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar admin</button>`:(r.papel==='recepcao'?`<button data-e="equipe" data-u="${esc(r.user_id)}">Tirar recepção</button>`:`<button data-e="recepcao" data-u="${esc(r.user_id)}">Tornar recepção</button> <button data-e="${r.modo_audio?'semaudio':'audio'}" data-u="${esc(r.user_id)}">${r.modo_audio?'Modo áudio ✓':'Modo áudio'}</button>`)+` <button data-e="admin" data-u="${esc(r.user_id)}">Tornar admin</button>`}`:`<button class="sea" data-e="aprovar" data-u="${esc(r.user_id)}">Aprovar</button>`)}</td></tr>`).join('');
   $('#eqRows').querySelectorAll('[data-e]').forEach(b=>b.addEventListener('click',async()=>{
     const u=b.dataset.u,e=b.dataset.e;let error;
     if(e==='acesso'){await gerarAcesso({user_id:u},b.dataset.n);return}
     if(e==='aprovar')({error}=await sb.rpc('aprovar_membro',{u}));
     else if(e==='folga'||e==='plantao')({error}=await sb.from('equipe').update({em_servico:e==='plantao'}).eq('user_id',u));
+    else if(e==='audio'||e==='semaudio')({error}=await sb.from('equipe').update({modo_audio:e==='audio'}).eq('user_id',u));
     else{const ch=e==='bloquear'?{aprovado:false,papel:'equipe'}:{papel:e};({error}=await sb.from('equipe').update(ch).eq('user_id',u))}
     if(!error&&u===me.user_id&&(e==='folga'||e==='plantao'))me.em_servico=e==='plantao';
     if(error)toast('Não salvou');loadEquipe()}));
@@ -669,6 +693,6 @@ $('#pushBtn').addEventListener('click',async()=>{
 /* ---------- boot ---------- */
 setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date().toLocaleTimeString('pt-BR')},15000);
 if('serviceWorker' in navigator&&!location.hash.match(/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/))navigator.serviceWorker.register('sw.js').catch(()=>{});
-sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;if(chan){sb.removeChannel(chan);chan=null}ORD={}}});
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;const tinha=MA;if(MA){MA.desliga();MA=null}if(chan){sb.removeChannel(chan);chan=null}ORD={};if(tinha)route()}});
 route();
 }
