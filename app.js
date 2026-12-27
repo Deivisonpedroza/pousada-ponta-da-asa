@@ -225,7 +225,7 @@ async function send(itens,obs,forceSetor){
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
     rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:temPronto(r.tipo,r.setor,r.itens)});
     saveMine();renderMine();
-    toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Já estamos indo!');
+    toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Aguarde a confirmação nesta tela.');
     return true;
   }finally{sending=false}
 }
@@ -242,7 +242,7 @@ $('#ouvBtn').addEventListener('click',()=>{
     mine[r.id]={resumo:'Mensagem à administração ('+otipo+')',localNome:r.local_nome,criadoEm:Date.now(),status:'novo',atendente:''};saveMine();renderMine();
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
-const STLABEL={novo:'Recebido',aceito:'A caminho',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
+const STLABEL={novo:'Recebido',aceito:'Anotado, aguarde',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
 function renderMine(){
   const list=Object.entries(mine).sort((a,b)=>b[1].criadoEm-a[1].criadoEm);
   $('#mine').innerHTML=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${o.rest&&o.status==='aceito'?(o.card?'Em preparo':'Em atendimento'):STLABEL[o.status]||''}</span></div>${o.status==='pronto'?'<div class="rest pronto">Seu pedido está pronto! Venha ao restaurante e escolha uma mesa livre. Servimos você lá.</div>':''}<div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
@@ -371,7 +371,7 @@ function ordCard(o){
   const age=(o.status==='entregue'?(o.entregueEm-o.criadoEm):(Date.now()-o.criadoEm));
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
   const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)} · lançar na Meep</div>`:''}`:'';
-  const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest?(o.itens.some(i=>i.p!=null)?'Aceitar pedido':'Vou atender'):'Estou indo'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
+  const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest?(o.itens.some(i=>i.p!=null)?'Aceitar pedido':'Vou atender'):'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'&&temPronto(o.tipo,o.setor,o.itens)?`<button class="pri" data-a="pronto" data-id="${esc(o.id)}">Pronto para servir</button>`
     :o.status==='pronto'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">Servido na mesa</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
