@@ -88,7 +88,7 @@ function diz(t,fim){
 
 /* ---------- textos falados ---------- */
 const limpa=s=>String(s).replace(/[\u2010-\u2015]/g,'-').replace(/\s*·\s*/g,', ').replace(/Wi-Fi/gi,'uai fai');
-function quando(o){const m=Math.floor((Date.now()-o.criadoEm)/60000);return m<1?'Pedido de agora.':m===1?'Pedido há 1 minuto.':m<60?`Pedido há ${m} minutos.`:m<120?'Pedido há mais de uma hora.':'Pedido há mais de duas horas.'}
+function quando(m){return m<1?'Pedido de agora.':m===1?'Pedido há 1 minuto.':m<60?`Pedido há ${m} minutos.`:m<120?'Pedido há mais de uma hora.':'Pedido há mais de duas horas.'}
 const itensFala=o=>o.itens.map(i=>(+i.q>1?i.q+' unidades de ':'')+limpa(i.n)).join('. ');
 
 function cria(c){
@@ -99,6 +99,7 @@ function cria(c){
 
   const recado=o=>o.obs.startsWith(c.NO_REST)?o.obs.slice(c.NO_REST.length).replace(/^\. /,''):o.obs;
   const rest=o=>c.noRest(o.tipo,o.setor);
+  const minutos=o=>Math.max(0,Math.floor((c.agora()-o.criadoEm)/60000));
   const total=o=>o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
   // no aviso automático não entram o nome nem o recado do hóspede, que podem ser ouvidos por quem está perto
   const resumo=o=>`${limpa(o.localNome)}. ${SETOR[o.setor]||''}. ${o.itens.length?itensFala(o):'Recado'}.`;
@@ -107,7 +108,7 @@ function cria(c){
     return [limpa(o.localNome)+'.',(SETOR[o.setor]||'')+'.',o.itens.length?itensFala(o)+'.':'',
       rest(o)?'Servir no restaurante, não no chalé.':'',
       r?`O hóspede escreveu: ${limpa(r)}.`:'',o.nome?`Quem pediu: ${o.nome}.`:'',o.pulseira?`Pulseira ${o.pulseira}.`:'',
-      t?`Total: ${t.toFixed(2).replace('.',',').replace(/,00$/,'')} reais. Lançar na Meep.`:'',quando(o),
+      t?`Total: ${t.toFixed(2).replace('.',',').replace(/,00$/,'')} reais. Lançar na Meep.`:'',quando(minutos(o)),
       o.status==='novo'?'Para atender, toque no botão azul.':o.status==='aceito'&&c.temPronto(o.tipo,o.setor,o.itens)?'Quando a comida estiver pronta, toque no botão azul.':'Quando terminar, toque no botão verde.',
     ].filter(Boolean).join(' ');
   }
@@ -121,7 +122,7 @@ function cria(c){
     return `<div class="it">${foto?`<img alt="" src="${esc(foto)}" data-f="${f}">`:`<span class="f" aria-hidden="true">${f}</span>`}${+i.q>1?`<span class="q">${esc(i.q)}</span>`:''}${esc(i.n)}</div>`;
   }
   function cartao(o){
-    const l=lugar(o.local),min=Math.floor((Date.now()-o.criadoEm)/60000),meu=o.status!=='novo';
+    const l=lugar(o.local),min=minutos(o),meu=o.status!=='novo';
     const b=(cl,a,f,t)=>`<button class="${cl}" data-m="${a}" data-id="${esc(o.id)}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
     const acao=confirma===o.id?`<div class="dois">${b('fim','sim','✅','Sim')}${b('nao','naoAinda','✕','Não')}</div>`
       :!meu?b('vou','aceitar','👍','Vou atender')

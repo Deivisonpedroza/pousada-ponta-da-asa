@@ -64,7 +64,7 @@ async function modoAudio(){
   if(me&&(on||ls.get('pda_modo_audio','')))ls.set('pda_modo_audio',on?'1':'');
   if(!on){if(MA){MA.desliga();MA=null}return}
   if(MA)return;
-  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
+  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,agora:()=>Date.now(),inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
     avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
 function modoAudioEntrar(v){
