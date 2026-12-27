@@ -80,6 +80,8 @@ main{max-width:1240px;margin:auto;padding:16px}
 .etapas .on i::after{content:"";display:block;width:45%;height:100%;border-radius:99px;background:var(--sea2);animation:prep 1.8s ease-in-out infinite}
 @keyframes prep{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
 @media(prefers-reduced-motion:reduce){.etapas .on i::after{animation:none}}
+.canc{margin-top:10px;width:100%;min-height:44px}
+#lCanc .ord{opacity:.75}
 /* panel */
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .chip{border-radius:99px;padding:8px 14px;min-height:40px}
@@ -278,7 +280,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
   <p class="small muted hidden" id="pushHint" style="margin:0 0 10px"></p>
   <div class="cols">
-    <div class="col"><h3><span id="hNovo">Novos</span> <span id="cNovo">0</span></h3><div id="lNovo"></div></div>
+    <div class="col"><h3><span id="hNovo">Novos</span> <span id="cNovo">0</span></h3><div id="lNovo"></div>
+      <div id="cancHosp" class="hidden"><h3><span>Cancelados pelo hóspede hoje</span> <span id="cCanc">0</span></h3><div id="lCanc"></div></div></div>
     <div class="col"><h3><span id="hAceito">Em atendimento</span> <span id="cAceito">0</span></h3><div id="lAceito"></div></div>
     <div class="col"><h3><span id="hEntregue">Entregues hoje</span> <span id="cEntregue">0</span></h3><div id="lEntregue"></div></div>
   </div>
@@ -368,6 +371,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <textarea id="cartObs" rows="2" maxlength="300" placeholder="Ex.: cerveja bem gelada, sem cebola"></textarea>
   <div id="cartRest" class="rest hidden" role="note">Assim que ficar pronto, serviremos em uma mesa livre do restaurante. Não servimos no quarto. Deixe esta página aberta: ela avisa quando estiver pronto.</div>
   <p class="small muted" style="margin:8px 0 0">O valor é lançado na sua pulseira. Esteja com ela no pulso quando o garçom chegar.</p>
+  <p class="small" style="margin:8px 0 0"><b>Confira antes de enviar:</b> depois que o preparo começar, o pedido não pode mais ser cancelado.</p>
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Continuar escolhendo</button><button class="pri" value="ok" style="flex:1">Enviar ao garçom</button></div>
 </form></dialog>
 
@@ -394,6 +398,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Entendi, chamar garçom</button></div>
 </form></dialog>
 
+<dialog id="cancDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px">Cancelar este pedido?</h3>
+  <p style="margin-top:0" id="cancResumo"></p>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Voltar</button><button class="pri" value="ok" style="flex:1">Sim, cancelar</button></div>
+</form></dialog>
+
 <dialog id="txtDlg"><form method="dialog">
   <h3 style="font-size:20px;margin-bottom:8px" id="txtTitle">Escreva</h3>
   <textarea id="txtIn" rows="3" maxlength="300" placeholder="Conte o que precisa"></textarea>
@@ -411,6 +421,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261227f"></script>
+<script src="app.js?v=20261227g"></script>
 </body>
 </html>

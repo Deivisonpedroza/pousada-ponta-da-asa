@@ -54,7 +54,7 @@ const startToday=()=>Math.floor((agora()-FUSO_MS)/864e5)*864e5+FUSO_MS;
 const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
-const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||''});
+const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||'',cancHospEm:T(r.cancelado_hospede_em)});
 
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
@@ -287,12 +287,27 @@ function etapas(o){
   const feitas={novo:0,aceito:1,pronto:3}[o.status],atual=o.status==='aceito'?1:-1;
   return `<div class="etapas" role="img" aria-label="${o.status==='novo'?'Aguardando alguém anotar o pedido':'Etapa atual: '+(atual===1?'Preparando':'Pronto')}">${nomes.map((n,i)=>`<div class="${i<feitas?'ok':i===atual?'on':''}"><i></i><span>${n}</span></div>`).join('')}</div>`;
 }
+// O hóspede cancela só enquanto ninguém aceitou; o banco confere de novo. "rest" só existe em pedido, não em mensagem à administração.
+const podeCancelar=o=>o.status==='novo'&&'rest' in o;
 let mineHtml='';
 function renderMine(){
   const list=Object.entries(mine).sort((a,b)=>b[1].criadoEm-a[1].criadoEm);
-  const html=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${stTxt(o)}</span></div>${etapas(o)}${o.status==='pronto'?`<div class="rest pronto">${o.rest?'Seu pedido está pronto! Venha ao restaurante e escolha uma mesa livre. Servimos você lá.':'Seu pedido está pronto! Já vamos levar até você.'}</div>`:''}<div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div></div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
+  const html=list.length?list.map(([id,o])=>`<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.resumo)}</b><span class="st ${esc(o.status)}">${stTxt(o)}</span></div>${etapas(o)}${o.status==='pronto'?`<div class="rest pronto">${o.rest?'Seu pedido está pronto! Venha ao restaurante e escolha uma mesa livre. Servimos você lá.':'Seu pedido está pronto! Já vamos levar até você.'}</div>`:''}<div class="small muted">${esc(o.localNome)}${o.rest?' · <b>servido no restaurante</b>':''} · pedido às ${hhmm(o.criadoEm)}${o.atendente&&o.status!=='novo'?' · '+esc(o.atendente):''}</div>${podeCancelar(o)?`<button type="button" class="canc" data-c="${esc(id)}">Cancelar pedido</button><div class="small muted" style="margin-top:6px">${o.card?'Você só pode cancelar antes de o preparo começar.':'Você só pode cancelar antes de a equipe começar a atender.'}</div>`:o.card&&o.status==='aceito'?'<div class="small muted">Já está em preparação, por isso não pode mais ser cancelado.</div>':''}</div>`).join(''):'<p class="muted">Nenhum pedido ainda.</p>';
   // a consulta roda a cada 10 s: só redesenha se algo mudou, para a barra não recomeçar
   if(html!==mineHtml){mineHtml=html;$('#mine').innerHTML=html}
+}
+$('#mine').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-c]');if(!b)return;const id=b.dataset.c,o=mine[id];if(!o)return;
+  $('#cancResumo').textContent=o.resumo;const d=$('#cancDlg');d.returnValue='';
+  d.onclose=()=>{if(d.returnValue==='ok')cancelaMeu(id)};
+  d.showModal();
+});
+async function cancelaMeu(id){
+  const {data,error}=await sb.rpc('cancelar_meu_pedido',{p_id:id});const o=mine[id];
+  if(error||!data||!o){toast('Não foi possível cancelar. Verifique o Wi‑Fi e tente de novo.');return}
+  o.status=data;saveMine();renderMine();
+  toast(data==='cancelado'?'Pedido cancelado.':data==='entregue'?'Este pedido já foi entregue.':o.card?'Seu pedido já está em preparação e não pode mais ser cancelado.':'A equipe já está atendendo este pedido. Fale com ela para mudar.');
+  pollMine();
 }
 function avisaPronto(rest){
   toast(rest?'Seu pedido está pronto! Venha ao restaurante.':'Seu pedido está pronto! Já vamos levar até você.');beep();
@@ -308,7 +323,7 @@ async function pollMine(){
   if(ids.length){
     const {data}=await sb.rpc('status_meus',{ids});
     let ficouPronto=null;
-    (data||[]).forEach(r=>{if(mine[r.id]){if(r.status==='pronto'&&mine[r.id].status!=='pronto')ficouPronto=mine[r.id];mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
+    (data||[]).forEach(r=>{if(mine[r.id]&&mine[r.id].status!=='cancelado'){if(r.status==='pronto'&&mine[r.id].status!=='pronto')ficouPronto=mine[r.id];mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
     saveMine();if(curView==='hospede'){renderMine();if(ficouPronto)avisaPronto(ficouPronto.rest)}
   }
   if(curView==='hospede')pollT=setTimeout(pollMine,10000);
@@ -409,20 +424,25 @@ const inFilt=o=>filt==='todos'?OPS.includes(o.setor):o.setor===filt;
 function checkNew(){
   const ids=Object.values(ORD).filter(o=>o.status==='novo').map(o=>o.id);
   if(seen&&me&&me.em_servico!==false&&ids.some(i=>!seen.has(i))){beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+  if(seen&&me&&me.em_servico!==false){
+    const c=Object.values(ORD).filter(o=>o.cancHospEm&&seen.has(o.id));
+    if(c.length)toast('O hóspede cancelou o pedido: '+c.map(o=>o.localNome).join(', '));
+  }
   seen=new Set(ids);
 }
 function tier(o){const a=agora()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
 function ordCard(o){
   const rest=noRest(o.tipo,o.setor),obs=rest&&o.obs.startsWith(NO_REST)?o.obs.slice(NO_REST.length).replace(/^\. /,''):o.obs;
-  const adm=o.setor==='administracao';
+  const adm=o.setor==='administracao',canc=o.status==='cancelado';
   const age=Math.max(0,(o.status==='entregue'?o.entregueEm:agora())-o.criadoEm);
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
-  const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)} · lançar na Meep</div>`:''}`:'';
+  const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)}${o.status==='cancelado'?' · não lançar':' · lançar na Meep'}</div>`:''}`:'';
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest&&doCard(o.itens)?'Aceitar pedido':rest||soChama(o.tipo,o.setor,o.itens)?'Vou atender':'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'&&temPronto(o.tipo,o.setor,o.itens)?`<button class="pri" data-a="pronto" data-id="${esc(o.id)}">Pronto para servir</button>`
     :o.status==='pronto'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">Servido na mesa</button>`
-    :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`:'';
-  return `<div class="ord ${o.status==='entregue'||adm?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${o.status==='entregue'?'em ':''}${mins(age)}</span></div>
+    :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`
+    :o.status==='entregue'&&!adm&&me&&me.papel==='admin'?`<button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`:'';
+  return `<div class="ord ${o.status==='entregue'||adm||canc?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${canc?'cancelado às '+hhmm(o.cancHospEm):(o.status==='entregue'?'em ':'')+mins(age)}</span></div>
   <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?`<div class="rest${o.status==='pronto'?' pronto':''}">${o.status==='pronto'?'Pronto. Servir em mesa livre do restaurante quando o hóspede chegar':'Servir em mesa livre do restaurante, não no chalé'}</div>`:''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
@@ -436,6 +456,8 @@ function renderPanel(){
   const nv=by('novo').sort((a,b)=>a.criadoEm-b.criadoEm),ac=[...by('aceito'),...by('pronto')].sort((a,b)=>a.criadoEm-b.criadoEm),en=by('entregue').sort((a,b)=>b.entregueEm-a.entregueEm).slice(0,15);
   $('#cNovo').textContent=nv.length;$('#cAceito').textContent=ac.length;$('#cEntregue').textContent=by('entregue').length;
   $('#lNovo').innerHTML=nv.map(ordCard).join('')||'<p class="muted small">Nenhum pedido esperando.</p>';
+  const ca=all.filter(o=>o.cancHospEm).sort((a,b)=>b.cancHospEm-a.cancHospEm);
+  $('#cancHosp').classList.toggle('hidden',!ca.length);$('#cCanc').textContent=ca.length;$('#lCanc').innerHTML=ca.slice(0,5).map(ordCard).join('');
   $('#lAceito').innerHTML=ac.map(ordCard).join('')||'<p class="muted small">Ninguém em atendimento.</p>';
   $('#lEntregue').innerHTML=en.map(ordCard).join('')||'<p class="muted small">Nada concluído ainda.</p>';
   document.querySelectorAll('#v-painel [data-a]').forEach(b=>b.addEventListener('click',()=>act(b.dataset.a,b.dataset.id)));
@@ -443,12 +465,19 @@ function renderPanel(){
 async function act(a,id){
   const o=ORD[id];if(!o)return;
   const table=o.setor==='administracao'?'ouvidoria':'pedidos';
+  if(a==='cancelar'&&o.status==='entregue'&&!confirmar(`Cancelar o pedido já entregue de ${o.localNome}? Ele sai do Relatório.`))return;
   let ch;// aceito_em e entregue_em são carimbados pelo banco (trigger carimba_horas)
   if(a==='aceitar')ch={status:'aceito',atendente:me.nome};
   if(a==='pronto')ch={status:'pronto'};
   if(a==='entregar')ch={status:'entregue',atendente:o.atendente||me.nome};
   if(a==='cancelar')ch={status:'cancelado',atendente:me.nome};
   const {data,error}=await sb.from(table).update(ch).eq('id',id).select().maybeSingle();
+  const travou=error&&['cancelado_pelo_hospede','ja_entregue'].find(m=>String(error.message||'').includes(m));
+  if(travou){// a tela estava desatualizada: busca a situação certa
+    const r=await sb.from('pedidos').select('*').eq('id',id).maybeSingle();
+    if(r.data){ORD[id]=fromDb(r.data,false);seen&&seen.delete(id);refresh()}
+    toast(travou==='ja_entregue'?'Este pedido já foi entregue.'+(a==='cancelar'?' Só o administrador pode cancelar.':''):'O hóspede cancelou este pedido. Não precisa atender.');return;
+  }
   if(error||!data){toast('Não salvou. Tente de novo.');return}
   ORD[id]=fromDb(data,table==='ouvidoria');refresh();
 }
