@@ -9,4 +9,4 @@ Endereços:
 - Hóspede: `.../#chale-3`, `.../#restaurante-1`, `.../#piscina-1`, `.../#barco-bar-2`, `.../#redario`, `.../#sinuca`, `.../#cabana-da-praia`, `.../#praia-1` (cada QR aponta para um local)
 - Equipe: `.../#painel`
 
-Código do cliente: a recepção abre o day use (vale até 23h59) ou faz o check-in do chalé (vale até o check-out) na aba Check-in e entrega o código de 4 números. O administrador liga ou desliga a exigência do código nas mesas e na praia na mesma aba.
+Código do cliente: a recepção abre o day use (das 09:00 às 18:00) ou faz o check-in do chalé (vale até o check-out) na aba Check-in e entrega o código de 4 números. O administrador liga ou desliga a exigência do código nas mesas e na praia na mesma aba.

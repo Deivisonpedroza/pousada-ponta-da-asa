@@ -658,7 +658,9 @@ async function acaoChale(a,l,e){
 }
 function confirmar(t){return window.confirm(t)}
 
-/* ---------- day use: um código por cliente, vale só no dia ---------- */
+/* ---------- day use: um código por cliente, das 09:00 às 18:00 do dia (o banco confere em abrir_day_use) ---------- */
+const DU_CEDO='O day use abre às 09:00.',DU_TARDE='O day use de hoje venceu às 18:00. Abra amanhã, a partir das 09:00.';
+const foraDoDayUse=()=>{const h=hhmm(agora());return h<'09:00'?DU_CEDO:h>='18:00'?DU_TARDE:''};
 function mostraCodigo(nome,cod,txt){$('#cdNome').textContent=nome;$('#cdCod').textContent=cod;$('#cdTxt').textContent=txt;$('#cdDlg').showModal()}
 function renderDayUse(ac,pode){
   $('#duNovo').classList.toggle('hidden',!pode);
@@ -670,11 +672,12 @@ function renderDayUse(ac,pode){
     const {error}=await sb.rpc('encerrar_day_use',{p_id:b.dataset.du});if(error)toast('Não salvou');loadChales()}));
 }
 $('#duNovo').addEventListener('click',()=>{
+  const fora=foraDoDayUse();if(fora){toast(fora);return}
   $('#duNome').value='';$('#duPuls').value='';const d=$('#duDlg');d.returnValue='';
   d.onclose=async()=>{if(d.returnValue!=='ok')return;const nome=$('#duNome').value.trim();if(!nome){toast('Escreva o nome do cliente');return}
     const {data,error}=await sb.rpc('abrir_day_use',{p_nome:nome,p_pulseira:$('#duPuls').value.trim()||null});
-    if(error||!data){toast('Não salvou. Tente de novo.');return}
-    loadChales();mostraCodigo(data.nome,data.codigo,'Day use: vale só hoje, até 23h59.')};
+    if(error||!data){const m=String(error&&error.message||'');toast(m.includes('day_use_cedo')?DU_CEDO:m.includes('day_use_encerrado')?DU_TARDE:'Não salvou. Tente de novo.');return}
+    loadChales();mostraCodigo(data.nome,data.codigo,'Day use: vale só hoje, até as 18:00.')};
   d.showModal();
 });
 let exigir=false;
