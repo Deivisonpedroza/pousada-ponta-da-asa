@@ -12,3 +12,5 @@ Endereços:
 Código do cliente: a recepção abre o day use (das 09:00 às 18:00) ou faz o check-in do chalé (vale até o check-out) na aba Check-in e entrega o código de 4 números. O administrador liga ou desliga a exigência do código nas mesas e na praia na mesma aba.
 
 Escala da equipe (`escala.js`, aba Escala): o administrador cadastra os funcionários, monta a semana em dois turnos, convoca e vê as respostas. Cada funcionário vê só os próprios dias e responde "Vou" ou "Não posso". Quem não usa o app é avisado pelo WhatsApp a partir da mesma tela.
+
+Pagamento (dentro da Escala, só administradores): conta os dias conferidos como trabalhados, por quinzena (1 a 15 e 16 ao fim do mês), e marca o que já foi pago.

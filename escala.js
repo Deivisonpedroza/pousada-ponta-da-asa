@@ -18,6 +18,8 @@ const CSS=`
 #v-escala .cv .qd{font-family:Sora;font-weight:700;font-size:22px}#v-escala .cv .hr{font-size:30px;font-family:Sora;font-weight:700}
 #v-escala .dois{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}#v-escala .dois button{min-height:60px;font-size:19px;font-weight:700}
 #v-escala .vg{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;gap:8px;align-items:center;margin-top:6px}
+#v-escala .di{display:inline-flex;min-height:40px;padding:6px 12px;margin:6px 6px 0 0;font-weight:600}#v-escala .di.falt{color:var(--bad);text-decoration:line-through}
+#v-escala .tot2{font-family:Sora;font-weight:700;font-size:24px}
 #v-escala .bar b{font-family:Sora}
 @media(max-width:600px){#v-escala .stack tr{display:block}#v-escala .stack td{display:inline}#v-escala .stack td:first-child,#v-escala .stack td:last-child{display:block}#v-escala .stack td:not(:first-child):not(:nth-last-child(-n+2))::after{content:' ·\\a0'}}
 #escDlg label{display:block;margin-top:10px}`;
@@ -87,6 +89,13 @@ function buracos(linhas,cfg){
   return r.filter(([a,b])=>b>a);
 }
 
+// quinzena do dia: de 1 a 15 ou de 16 ao fim do mês
+function quinzena(d){
+  const m=d.slice(0,8);if(+d.slice(8)<=15)return [m+'01',m+'15'];
+  return [m+'16',new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0,12)).toISOString().slice(0,10)];
+}
+const reais=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+
 function cria(c){
   const {sb,esc,toast}=c,$=s=>document.querySelector(s);
   if(!$('#escCss')){const s=document.createElement('style');s.id='escCss';s.textContent=CSS;document.head.appendChild(s)}
@@ -95,6 +104,7 @@ function cria(c){
   const hoje=()=>new Date(c.agora()-3*36e5).toISOString().slice(0,10);
   const minAgora=()=>min(new Date(c.agora()-3*36e5).toISOString().slice(11,16));
   const quando=d=>d===hoje()?'Hoje':d===mais(hoje(),1)?'Amanhã':SEM[dow(d)][0].toUpperCase()+SEM[dow(d)].slice(1);
+  let tela='escala',qz=null,DI=[],EQZ=[];// pagamento: quinzena aberta, diárias e convocações dela
   let sem=null,P=[],L=[],cfg=null,EQ=[],minha=[],sou=null,htmlMinha='',ocupado=false;
   const pessoa=id=>P.find(p=>p.id===id)||{nome:'?',apelido:'',funcao:''};
   const cham=p=>p.apelido||p.nome.split(' ')[0];
@@ -156,12 +166,13 @@ function cria(c){
   }
   function render(){
     if(!adm()){renderMinha();return}
+    if(tela==='pag'){renderPag();return}
     const D=dias(),ini=D[0],fim=D[6],rasc=L.filter(r=>r.situacao==='rascunho'&&r.dia>=hoje()&&r.dia>=ini&&r.dia<=fim);
     const conta=id=>L.filter(r=>r.funcionario===id&&vale(r)&&r.dia>mais(fim,-JANELA)&&r.dia<=fim).length;
     const nestaSem=id=>L.filter(r=>r.funcionario===id&&vale(r)&&r.dia>=ini&&r.dia<=fim).length;
     const sel=[...P].sort((a,b)=>(b.ativo-a.ativo)||(b.fixo-a.fixo)||a.funcao.localeCompare(b.funcao)||a.nome.localeCompare(b.nome));
     const novos=!P.length;
-    box.innerHTML=`<h2 style="font-size:28px;margin:8px 0">Escala da equipe</h2>
+    box.innerHTML=`<h2 style="font-size:28px;margin:8px 0">Escala da equipe</h2>${abas()}
       <div class="bar"><button data-x="ant" aria-label="Semana anterior">‹</button><b>${curto(ini)} a ${curto(fim)}</b><button data-x="prox" aria-label="Próxima semana">›</button></div>
       <div class="bar"><button data-x="sugerir" class="${rasc.length?'':'pri'}" ${fim<hoje()||novos?'disabled':''}>Sugerir a semana</button>
         <button data-x="convocar" class="pri" ${rasc.length?'':'disabled'}>Convocar${rasc.length?' ('+rasc.length+')':''}</button>
@@ -184,7 +195,7 @@ function cria(c){
   async function abre(){
     if(!adm()){await carregaMinha();if(c.visivel())renderMinha();return}
     if(!sem)sem=segunda(hoje());
-    if(!await carrega()){box.innerHTML='<p class="muted">A escala não carregou. Recarregue a página.</p>';return}
+    if(!await carrega()||(tela==='pag'&&!await carregaPag())){box.innerHTML='<p class="muted">A escala não carregou. Recarregue a página.</p>';return}
     if(c.visivel())render();
   }
   function dialogo(h,fn){
@@ -265,8 +276,94 @@ function cria(c){
     });
     $('#pT').onchange=()=>$('#pX').classList.toggle('hidden',$('#pT').value!=='1');
   }
+  /* ---------- pagamento por quinzena: conta o dia conferido pelo administrador, não a convocação ---------- */
+  const abas=()=>`<div class="bar"><button class="chip ${tela==='escala'?'on':''}" data-x="verEscala">Escala</button><button class="chip ${tela==='pag'?'on':''}" data-x="verPag">Pagamento</button></div>`;
+  const comecouTurno=r=>r.dia<hoje()||(r.dia===hoje()&&min(r.inicio)<=minAgora());
+  async function carregaPag(){
+    if(!qz)qz=quinzena(hoje());
+    const [d,e]=await Promise.all([sb.from('diarias').select('*').gte('dia',qz[0]).lte('dia',qz[1]).order('dia',{ascending:true}).limit(1000),
+      sb.from('escala').select('*').gte('dia',qz[0]).lte('dia',qz[1]).order('dia',{ascending:true}).limit(1000)]);
+    if(d.error||e.error)return false;
+    DI=d.data||[];EQZ=e.data||[];return true;
+  }
+  const aConferir=()=>EQZ.filter(r=>r.situacao==='convocado'&&r.resposta!=='nao'&&!pessoa(r.funcionario).fixo&&comecouTurno(r)&&!DI.some(d=>d.dia===r.dia&&d.funcionario===r.funcionario));
+  const devidas=id=>DI.filter(d=>d.funcionario===id&&d.situacao==='trabalhou'&&!d.pago_em);
+  const soma=l=>l.reduce((a,d)=>a+Number(d.valor),0);
+  const nd=n=>n+(n===1?' diária':' diárias');
+  function renderPag(){
+    const conf=aConferir(),porDia=[...new Set(conf.map(r=>r.dia))],tr=DI.filter(d=>d.situacao==='trabalhou'),dev=tr.filter(d=>!d.pago_em),pg=tr.filter(d=>d.pago_em);
+    const gente=P.filter(p=>DI.some(d=>d.funcionario===p.id)).sort((a,b)=>a.nome.localeCompare(b.nome));
+    box.innerHTML=`<h2 style="font-size:28px;margin:8px 0">Pagamento da quinzena</h2>${abas()}
+      <div class="bar"><button data-x="qAnt" aria-label="Quinzena anterior">‹</button><b>${curto(qz[0])} a ${curto(qz[1])}</b><button data-x="qProx" aria-label="Próxima quinzena">›</button></div>
+      <div class="card dia"><div class="dois" style="margin:0"><div><span class="small muted">Falta pagar</span><div class="tot2" id="qDeve">${reais(soma(dev))}</div><span class="small muted">${nd(dev.length)}</span></div><div><span class="small muted">Já pago</span><div class="tot2" id="qPago">${reais(soma(pg))}</div><span class="small muted">${nd(pg.length)}</span></div></div></div>
+      ${porDia.length?`<h2 style="font-size:22px;margin:20px 0 8px">Quem veio?</h2><p class="small muted" style="margin-top:0">Só entra no pagamento quem você confirmar aqui.</p>`:''}
+      ${porDia.map(d=>{const rs=conf.filter(r=>r.dia===d);return `<div class="card dia"><h3><span>${quando(d)}, ${curto(d)}</span>${rs.length>1?`<button data-x="todos" data-d="${d}">Todos vieram</button>`:''}</h3>${rs.map(r=>`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span style="flex:1"><b>${esc(cham(pessoa(r.funcionario)))}</b><br><span class="small muted">${horario(r)}</span></span><button class="sea" data-x="veio" data-id="${esc(r.id)}">Veio</button><button data-x="faltou" data-id="${esc(r.id)}">Faltou</button></div>`).join('')}</div>`}).join('')}
+      <h2 style="font-size:22px;margin:20px 0 8px">Por pessoa</h2>
+      <button data-x="lancar" class="pri" style="margin-bottom:10px">+ Lançar um dia</button>
+      ${gente.map(p=>{const ds=DI.filter(d=>d.funcionario===p.id),dv=devidas(p.id),pp=ds.filter(d=>d.pago_em),t=ds.filter(d=>d.situacao==='trabalhou');
+        return `<div class="card dia" data-p="${esc(p.id)}"><h3><span>${esc(p.nome)}</span><span>${reais(soma(t))}</span></h3><div class="small muted">${nd(t.length)}${pp.length?` · ${reais(soma(pp))} pago em ${curto(new Date(Date.parse(pp[pp.length-1].pago_em)-3*36e5).toISOString().slice(0,10))}`:''}</div>
+        ${ds.map(d=>`<button class="di ${d.situacao==='faltou'?'falt':''}" data-x="diaria" data-id="${esc(d.id)}">${curto(d.dia)}${d.pago_em?' ✓':''}${d.situacao==='trabalhou'&&Number(d.valor)!==Number(cfg.diaria)?' · '+reais(d.valor):''}</button>`).join('')}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${dv.length?`<button class="pri" data-x="pagar" data-id="${esc(p.id)}" style="flex:1">Marcar ${reais(soma(dv))} como pago</button>`:t.length?'<b style="color:var(--ok);align-self:center;flex:1">✓ Tudo pago</b>':''}${pp.length?`<button data-x="desfazer" data-id="${esc(p.id)}">Desfazer pagamento</button>`:''}${t.length?`<button data-x="resumo" data-id="${esc(p.id)}">Enviar resumo</button>`:''}</div></div>`}).join('')||'<p class="muted">Nenhum dia conferido nesta quinzena.</p>'}
+      <details class="card" style="margin:16px 0"><summary><b>Valor da diária: ${reais(cfg.diaria)}</b></summary><p class="small muted">O valor novo vale para os dias conferidos daqui para a frente. Os dias já conferidos não mudam.</p>
+        <label class="small muted">Valor em reais<input id="qVal" inputmode="decimal" value="${Number(cfg.diaria).toFixed(2).replace('.',',')}"></label><button data-x="valor" class="pri" style="margin-top:10px">Salvar valor</button></details>
+      <p class="small muted">${P.some(p=>p.fixo)?`Fora desta conta, por serem fixos: ${P.filter(p=>p.fixo).map(p=>esc(cham(p))).join(', ')}. `:''}Só administradores veem os valores.</p>
+      <dialog id="escDlg"></dialog>`;
+  }
+  const lerValor=t=>{const s=String(t).trim().replace(/[R$\s]/g,''),n=Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'):s);return s&&n>=0&&n<100000?Math.round(n*100)/100:null};
+  const registra=(rs,vale)=>sb.from('diarias').insert(rs.map(r=>({dia:r.dia,funcionario:r.funcionario,situacao:vale?'trabalhou':'faltou',valor:vale?Number(cfg.diaria):0})));
+  function editaDiaria(d){
+    const p=pessoa(d.funcionario);
+    if(d.pago_em){toast('Este dia já foi pago. Desfaça o pagamento para mudar.');return}
+    dialogo(`<h3 style="font-size:20px">${esc(cham(p))} · ${curto(d.dia)}</h3><p class="small muted" style="margin:4px 0">${d.situacao==='faltou'?'Marcado como falta':'Trabalhou'}</p>
+      <label class="small muted">Valor deste dia<input id="dV" inputmode="decimal" value="${Number(d.situacao==='faltou'?cfg.diaria:d.valor).toFixed(2).replace('.',',')}"></label>
+      ${d.situacao==='trabalhou'?'<button value="faltou" formnovalidate style="width:100%;margin-top:12px">Marcar falta</button>':''}
+      <button value="apagar" formnovalidate style="width:100%;margin-top:8px;color:var(--bad)">Apagar este registro</button>${pe(d.situacao==='faltou'?'Trabalhou':'Salvar valor')}`,async a=>{
+      let e;
+      if(a==='apagar')({error:e}=await sb.from('diarias').delete().eq('id',d.id));
+      else if(a==='faltou')({error:e}=await sb.from('diarias').update({situacao:'faltou',valor:0}).eq('id',d.id));
+      else{const v=lerValor($('#dV').value);if(v==null){toast('Confira o valor');return}({error:e}=await sb.from('diarias').update({situacao:'trabalhou',valor:v}).eq('id',d.id))}
+      salvou(e);abre();
+    });
+  }
+  function lanca(){
+    const h=hoje(),max=qz[1]<h?qz[1]:h;if(qz[0]>h){toast('Esta quinzena ainda não começou');return}
+    const op=P.filter(p=>!p.fixo).sort((a,b)=>(b.ativo-a.ativo)||a.nome.localeCompare(b.nome));
+    dialogo(`<h3 style="font-size:20px">Lançar um dia trabalhado</h3><p class="small muted" style="margin:4px 0">Para quem trabalhou sem estar na escala.</p>
+      <label class="small muted">Quem<select id="lP">${op.map(p=>`<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select></label>
+      <label class="small muted">Dia<input type="date" id="lD" min="${qz[0]}" max="${max}" value="${max}" required></label>
+      <label class="small muted">Valor<input id="lV" inputmode="decimal" value="${Number(cfg.diaria).toFixed(2).replace('.',',')}"></label>${pe('Lançar')}`,async()=>{
+      const f=$('#lP').value,d=$('#lD').value,v=lerValor($('#lV').value);
+      if(!d||d<qz[0]||d>max){toast('Escolha um dia desta quinzena, até hoje');return}if(v==null){toast('Confira o valor');return}
+      if(DI.some(x=>x.funcionario===f&&x.dia===d)){toast('Esta pessoa já tem registro neste dia');return}
+      salvou((await sb.from('diarias').insert({dia:d,funcionario:f,situacao:'trabalhou',valor:v})).error);abre();
+    });
+  }
+  async function acaoPag(x,b){
+    const id=b.dataset.id;
+    if(x==='verEscala'||x==='verPag'){tela=x==='verPag'?'pag':'escala';await abre()}
+    else if(x==='qAnt'||x==='qProx'){qz=quinzena(mais(x==='qAnt'?qz[0]:qz[1],x==='qAnt'?-1:1));await abre()}
+    else if(x==='veio'||x==='faltou'||x==='todos'){
+      const {error}=await registra(x==='todos'?aConferir().filter(r=>r.dia===b.dataset.d):EQZ.filter(r=>r.id===id),x!=='faltou');salvou(error);await abre();
+    }else if(x==='diaria')editaDiaria(DI.find(d=>d.id===id));
+    else if(x==='lancar')lanca();
+    else if(x==='pagar'){
+      const l=devidas(id),p=pessoa(id);if(!confirm(`Confirmar que você pagou ${reais(soma(l))} a ${cham(p)}, por ${nd(l.length)}?`))return;
+      const {error}=await sb.from('diarias').update({pago_em:new Date(c.agora()).toISOString()}).in('id',l.map(d=>d.id));if(salvou(error))toast('Pagamento registrado');await abre();
+    }else if(x==='desfazer'){
+      const l=DI.filter(d=>d.funcionario===id&&d.pago_em);if(!confirm(`Desfazer o pagamento de ${cham(pessoa(id))} nesta quinzena? ${reais(soma(l))} volta para "Falta pagar".`))return;
+      const {error}=await sb.from('diarias').update({pago_em:null}).in('id',l.map(d=>d.id));salvou(error);await abre();
+    }else if(x==='resumo'){
+      const p=pessoa(id),l=DI.filter(d=>d.funcionario===id&&d.situacao==='trabalhou'),dv=devidas(id);
+      window.open('https://wa.me/?text='+encodeURIComponent(`Pousada Ponta da Asa\n\n${p.nome}\nQuinzena de ${curto(qz[0])} a ${curto(qz[1])}\n${l.map(d=>`• ${curto(d.dia)}: ${reais(d.valor)}`).join('\n')}\n\nTotal: ${reais(soma(l))} (${nd(l.length)})\n${dv.length?'A pagar: '+reais(soma(dv)):'Pago'}\n\nSe algum dia estiver errado, avise.`),'_blank','noopener');
+    }else if(x==='valor'){
+      const v=lerValor($('#qVal').value);if(v==null){toast('Confira o valor');return}
+      const {error}=await sb.from('escala_config').update({diaria:v}).eq('id',true);if(salvou(error))toast('Valor salvo');await abre();
+    }else return false;
+    return true;
+  }
   async function acao(b){
     const x=b.dataset.x;
+    if(await acaoPag(x,b))return;
     if(x==='ant'||x==='prox'){sem=mais(sem,x==='ant'?-7:7);await abre()}
     else if(x==='linha')editaLinha(L.find(r=>r.id===b.dataset.id));
     else if(x==='add')adiciona(b.dataset.d);
@@ -307,5 +404,5 @@ function cria(c){
       return `${d?d+', ':''}${SEM[dow(r.dia)]}${[0,6].includes(dow(r.dia))?'':'-feira'}, dia ${+r.dia.slice(8)}, ${partes(r).map(([a,b])=>`das ${h(a)} às ${h(b)} horas`).join(', e depois ')}`},
     rotulo:r=>`${quando(r.dia)}, ${curto(r.dia)}`,horario};
 }
-window.Escala={cria,sugere,buracos,alertas};
+window.Escala={cria,sugere,buracos,alertas,quinzena};
 })();
