@@ -140,7 +140,7 @@ function cria(c){
   function convoca(r){
     const E=c.escala(),k='esc-'+r.id,canc=r.situacao==='cancelado',s=canc?'canc':r.resposta||'esp',ini=E.comecou(r);
     const b=(cl,a,f,t)=>`<button class="${cl}" data-m="${a}" data-id="${esc(r.id)}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
-    return `<div class="cx" style="--cor:${canc||s==='nao'?'#5c5c5c':s==='sim'?'#18794e':'#a84300'}"><div class="lugar"><span class="f" aria-hidden="true">💼</span><span class="n" style="font-size:34px">${esc(E.horario(r))}</span></div>
+    return `<div class="cx" style="--cor:${canc||s==='nao'?'#5c5c5c':s==='sim'?'#18794e':'#a84300'}"><div class="lugar"><span class="f" aria-hidden="true">💼</span><span class="n" style="font-size:34px;text-align:center;line-height:1.25">${esc(E.horario(r)).replace(' e ','<br>')}</span></div>
       <div class="nome">${esc(E.rotulo(r))}</div><div class="rel" aria-hidden="true">${canc?'❌ 🏠':s==='sim'?'👍':s==='nao'?'👎':'❓'}</div>
       ${b('ouvir'+(falando===k?' falando':''),'escOuvir',falando===k?'⏹️':'🔊',falando===k?'Parar':'Ouvir')}${s==='esp'&&!ini?`<div class="dois">${b('fim','escSim','👍','Vou')}${b('nao','escNao','👎','Não posso')}</div>`:''}</div>`;
   }

@@ -12,10 +12,13 @@ create table if not exists public.funcionarios (
   -- só para os fixos: horário de sempre e dia de folga (0 = domingo)
   entrada time,
   saida time,
+  entrada2 time,
+  saida2 time,
   folga smallint check (folga between 0 and 6),
   user_id uuid unique references public.equipe(user_id) on delete set null,
   criado_em timestamptz not null default now(),
-  check ((entrada is null) = (saida is null) and (entrada is null or saida > entrada))
+  check ((entrada is null) = (saida is null) and (entrada is null or saida > entrada)),
+  check ((entrada2 is null) = (saida2 is null) and (entrada2 is null or (saida is not null and entrada2 > saida and saida2 > entrada2)))
 );
 
 create table if not exists public.escala (
@@ -24,6 +27,9 @@ create table if not exists public.escala (
   funcionario uuid not null references public.funcionarios(id) on delete restrict,
   inicio time not null,
   fim time not null,
+  -- segundo período do mesmo dia, quando o horário é partido
+  inicio2 time,
+  fim2 time,
   situacao text not null default 'rascunho' check (situacao in ('rascunho','convocado','cancelado')),
   resposta text check (resposta in ('sim','nao')),
   respondido_em timestamptz,
@@ -31,7 +37,8 @@ create table if not exists public.escala (
   whats_em timestamptz,
   aviso text check (aviso in ('convocacao','cancelamento','recusa')),
   unique (dia, funcionario),
-  check (fim > inicio)
+  check (fim > inicio),
+  check ((inicio2 is null) = (fim2 is null) and (inicio2 is null or (inicio2 > fim and fim2 > inicio2)))
 );
 create index if not exists escala_funcionario_dia on public.escala (funcionario, dia);
 
@@ -83,7 +90,7 @@ begin
   update public.escala e set situacao = 'convocado', convocado_em = now(),
       resposta = case when f.fixo then 'sim' end, respondido_em = null, whats_em = null, aviso = 'convocacao'
     from public.funcionarios f
-    where f.id = e.funcionario and e.situacao = 'rascunho' and e.dia between p_de and p_ate and e.dia + e.fim > agora;
+    where f.id = e.funcionario and e.situacao = 'rascunho' and e.dia between p_de and p_ate and e.dia + coalesce(e.fim2, e.fim) > agora;
   get diagnostics n = row_count;
   if n > 0 then perform public.enviar_avisos_escala(); end if;
   return n;

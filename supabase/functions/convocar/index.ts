@@ -7,11 +7,12 @@ import webpush from "npm:web-push@3.6.7";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-type Linha = { id: string; dia: string; inicio: string; fim: string; aviso: string; funcionario: string };
+type Linha = { id: string; dia: string; inicio: string; fim: string; inicio2: string | null; fim2: string | null; aviso: string; funcionario: string };
 type Sub = { endpoint: string; p256dh: string; auth: string; user_id: string };
 const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const dia = (d: string) => `${SEM[new Date(d + "T12:00:00Z").getUTCDay()]} ${d.slice(8)}/${d.slice(5, 7)}`;
-const turno = (l: Linha) => `${dia(l.dia)}, das ${l.inicio.slice(0, 5)} às ${l.fim.slice(0, 5)}`;
+const turno = (l: Linha) => `${dia(l.dia)}, das ${l.inicio.slice(0, 5)} às ${l.fim.slice(0, 5)}` +
+  (l.inicio2 && l.fim2 ? ` e das ${l.inicio2.slice(0, 5)} às ${l.fim2.slice(0, 5)}` : "");
 let ready = false;
 
 Deno.serve(async (req) => {
@@ -21,7 +22,7 @@ Deno.serve(async (req) => {
   const linhas: Linha[] = [];
   for (const p of pend ?? []) {
     const { data } = await db.from("escala").update({ aviso: null }).eq("id", p.id).eq("aviso", p.aviso)
-      .select("id,dia,inicio,fim,funcionario").maybeSingle();
+      .select("id,dia,inicio,fim,inicio2,fim2,funcionario").maybeSingle();
     if (data) linhas.push({ ...data, aviso: p.aviso });
   }
   if (!linhas.length) return new Response("skip");

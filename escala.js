@@ -29,6 +29,17 @@ const segunda=d=>mais(d,-((dow(d)+6)%7));
 const curto=d=>d.slice(8)+'/'+d.slice(5,7);
 const min=h=>+h.slice(0,2)*60+ +h.slice(3,5);
 const h5=h=>String(h).slice(0,5);
+// horário partido: o segundo período é opcional
+const sai=r=>r.fim2||r.fim;
+const partes=r=>[[r.inicio,r.fim],...(r.inicio2?[[r.inicio2,r.fim2]]:[])];
+const horario=r=>partes(r).map(([a,b])=>`${h5(a)} às ${h5(b)}`).join(' e ');
+// alertas da jornada de quem é fixo: 8 h por dia e 44 h por semana (Constituição, art. 7º, XIII), 11 h entre dias e folga semanal (CLT, arts. 66 e 67)
+function alertas(p){
+  if(!p.fixo||!p.entrada)return [];
+  const r={inicio:p.entrada,fim:p.saida,inicio2:p.entrada2,fim2:p.saida2};
+  const m=partes(r).reduce((a,[i,f])=>a+min(f)-min(i),0),d=1440-min(sai(r))+min(r.inicio),s=m*(p.folga==null?7:6),h=x=>String(Math.round(x/6)/10).replace('.',',')+' h';
+  return [m>480+60&&`${h(m)} por dia (limite: 8 h)`,d<DESCANSO&&`${h(d)} de descanso entre os dias (mínimo: 11 h)`,m>480+60&&s>44*60&&`${h(s)} por semana (limite: 44 h)`,p.folga==null&&'sem folga semanal'].filter(Boolean);
+}
 const vale=r=>r.situacao!=='cancelado'&&r.resposta!=='nao';
 
 /* ---------- rodízio (sem tela, para poder testar) ----------
@@ -46,7 +57,7 @@ function sugere({pessoas,linhas,cfg,dias,agoraDia,agoraMin}){
   // fixos com horário definido entram todos os dias, menos na folga; não ocupam as vagas dos diaristas
   for(const p of pessoas.filter(p=>p.fixo&&p.ativo&&p.entrada))for(const d of dias){
     if(d<agoraDia||(d===agoraDia&&min(p.entrada)<=agoraMin)||dow(d)===p.folga||de(p.id,d))continue;
-    const r={dia:d,funcionario:p.id,inicio:p.entrada,fim:p.saida,situacao:'rascunho',resposta:null};L.push(r);novas.push(r);
+    const r={dia:d,funcionario:p.id,inicio:p.entrada,fim:p.saida,inicio2:p.entrada2||null,fim2:p.saida2||null,situacao:'rascunho',resposta:null};L.push(r);novas.push(r);
   }
   for(const d of dias)for(const t of [0,1])for(const fn in FUNC){
     const [ini,fim]=cfg.turnos[t];
@@ -57,7 +68,7 @@ function sugere({pessoas,linhas,cfg,dias,agoraDia,agoraMin}){
       const c=time.filter(p=>{
         if(!p.ativo||!podeNo(p,t)||de(p.id,d))return false;
         const a=vivo(p.id,mais(d,-1)),b=vivo(p.id,mais(d,1));
-        if(a&&1440-min(a.fim)+min(ini)<DESCANSO)return false;
+        if(a&&1440-min(sai(a))+min(ini)<DESCANSO)return false;
         if(b&&1440-min(fim)+min(b.inicio)<DESCANSO)return false;
         return naSemana(p.id,d)<cfg.max_semana&&seguidos(p.id,d)<=SEGUIDOS;
       }).sort((x,y)=>total(x.id,d)-total(y.id,d)||ultimo(x.id,d).localeCompare(ultimo(y.id,d))||noTurno(x.id,t)-noTurno(y.id,t)||x.nome.localeCompare(y.nome));
@@ -71,7 +82,7 @@ function sugere({pessoas,linhas,cfg,dias,agoraDia,agoraMin}){
 // trechos entre o começo do 1º turno e o fim do 2º em que não há ninguém escalado
 function buracos(linhas,cfg){
   const r=[];let p=min(cfg.turnos[0][0]);const fim=min(cfg.turnos[1][1]);
-  linhas.filter(vale).map(x=>[min(x.inicio),min(x.fim)]).sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{if(a>p)r.push([p,Math.min(a,fim)]);p=Math.max(p,b)});
+  linhas.filter(vale).flatMap(partes).map(([i,f])=>[min(i),min(f)]).sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{if(a>p)r.push([p,Math.min(a,fim)]);p=Math.max(p,b)});
   if(p<fim)r.push([p,fim]);
   return r.filter(([a,b])=>b>a);
 }
@@ -97,7 +108,7 @@ function cria(c){
     if(!sou){minha=[];return true}
     const r=await sb.from('escala').select('*').eq('funcionario',sou.id).gte('dia',hoje()).order('dia',{ascending:true}).limit(60);
     if(r.error)return false;
-    minha=(r.data||[]).filter(x=>x.situacao!=='rascunho'&&(x.dia>hoje()||min(x.fim)>minAgora()));return true;
+    minha=(r.data||[]).filter(x=>x.situacao!=='rascunho'&&(x.dia>hoje()||min(sai(x))>minAgora()));return true;
   }
   const abertas=()=>minha.filter(r=>r.situacao==='convocado'&&!r.resposta&&!comecou(r));
   const comecou=r=>r.dia<hoje()||(r.dia===hoje()&&min(r.inicio)<=minAgora());
@@ -109,7 +120,7 @@ function cria(c){
   }
   function cartaoMeu(r){
     const s=r.situacao==='cancelado'?'canc':r.resposta||'esp',b=(v,cl,t)=>`<button class="${cl}" data-r="${v}" data-id="${esc(r.id)}">${t}</button>`;
-    return `<div class="card cv ${s}"><div class="qd">${quando(r.dia)}, ${curto(r.dia)}</div><div class="hr">${h5(r.inicio)} às ${h5(r.fim)}</div>
+    return `<div class="card cv ${s}"><div class="qd">${quando(r.dia)}, ${curto(r.dia)}</div><div class="hr">${partes(r).map(([a,b])=>`${h5(a)} às ${h5(b)}`).join('<br>')}</div>
       ${s==='canc'?'<b style="color:var(--bad)">Cancelado. Não precisa vir.</b>':s==='sim'?`<b style="color:var(--ok)">${sou&&sou.fixo?'✓ Seu horário':'✓ Você confirmou'}</b>`:s==='nao'?'<b class="muted">Você avisou que não pode</b>':'<b style="color:var(--warn)">Você está convocado(a). Pode vir?</b>'}
       ${s==='canc'||comecou(r)?'':s==='esp'?`<div class="dois">${b('sim','sea','✓ Vou')}${b('nao','','Não posso')}</div>`:`<div style="margin-top:8px">${s==='sim'?b('nao','','Não posso mais'):b('sim','','Agora posso ir')}</div>`}</div>`;
   }
@@ -131,7 +142,7 @@ function cria(c){
   const doDia=d=>L.filter(r=>r.dia===d&&r.situacao!=='cancelado').sort((a,b)=>a.inicio.localeCompare(b.inicio)||pessoa(a.funcionario).funcao.localeCompare(pessoa(b.funcionario).funcao));
   const estado=r=>r.situacao==='rascunho'?['','não avisado','var(--mut)']:r.resposta==='sim'&&pessoa(r.funcionario).fixo?(!pessoa(r.funcionario).user_id&&!r.whats_em?['esp','falta avisar','var(--warn)']:['sim','fixo','var(--ok)']):r.resposta==='sim'?['sim','✓ vai','var(--ok)']:r.resposta==='nao'?['nao','✕ não pode','var(--bad)']:!pessoa(r.funcionario).user_id&&!r.whats_em?['esp','falta avisar','var(--warn)']:['esp','sem resposta','var(--warn)'];
   const linha=r=>{const p=pessoa(r.funcionario),[cl,t,cor]=estado(r);
-    return `<button class="pes ${cl}" data-x="linha" data-id="${esc(r.id)}"><span><b>${esc(cham(p))}</b> <span class="small muted">${esc(FUNC[p.funcao]||'')}${cfg.turnos.some(t=>t[0]===h5(r.inicio)&&t[1]===h5(r.fim))?'':` · ${h5(r.inicio)} às ${h5(r.fim)}`}</span></span><span class="selo" style="color:${cor}">${t}</span></button>`};
+    return `<button class="pes ${cl}" data-x="linha" data-id="${esc(r.id)}"><span><b>${esc(cham(p))}</b> <span class="small muted">${esc(FUNC[p.funcao]||'')}${!r.inicio2&&cfg.turnos.some(t=>t[0]===h5(r.inicio)&&t[1]===h5(r.fim))?'':` · ${horario(r)}`}</span></span><span class="selo" style="color:${cor}">${t}</span></button>`};
   function faltas(d,t){
     const L1=doDia(d).filter(vale).filter(r=>(min(r.inicio)<min(cfg.turnos[1][0])?0:1)===t&&!pessoa(r.funcionario).fixo);
     return Object.keys(FUNC).map(f=>[f,(cfg.vagas[f]||[0,0])[t]-L1.filter(r=>pessoa(r.funcionario).funcao===f).length]).filter(x=>x[1]>0);
@@ -156,10 +167,11 @@ function cria(c){
         <button data-x="convocar" class="pri" ${rasc.length?'':'disabled'}>Convocar${rasc.length?' ('+rasc.length+')':''}</button>
         <button data-x="grupo">Copiar para o grupo</button></div>
       <p class="small muted" style="margin-top:0">A sugestão chama primeiro quem trabalhou menos nos últimos 28 dias e deixa 11 horas de descanso entre um turno e outro. Ninguém é avisado antes de você tocar em <b>Convocar</b>. Toque num nome para mudar.</p>
+      ${P.filter(p=>p.ativo&&alertas(p).length).map(p=>`<div class="card" role="note" style="border-color:var(--bad);margin-bottom:12px"><b style="color:var(--bad)">Atenção à jornada: ${esc(cham(p))}</b><div class="small">${alertas(p).join(' · ')}</div></div>`).join('')}
       ${D.map(cartaoDia).join('')}
       <h2 style="font-size:24px;margin:24px 0 8px">Funcionários</h2>
       <button data-x="novo" class="pri" style="margin-bottom:8px">+ Novo funcionário</button>
-      <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Chamado de</th><th>Função</th><th>Tipo</th><th>Nesta semana</th><th>28 dias</th><th>App</th><th></th></tr></thead><tbody>${sel.map(p=>`<tr${p.ativo?'':' style="opacity:.55"'}><td><b>${esc(p.nome)}</b></td><td>${esc(p.apelido||'—')}</td><td>${esc(FUNC[p.funcao])}</td><td>${p.fixo?`Fixo · ${p.entrada?h5(p.entrada)+' às '+h5(p.saida):'<b style="color:var(--bad)">sem horário</b>'} · ${p.folga==null?'<b style="color:var(--bad)">sem folga</b>':'folga '+SEM[p.folga]}`:'Diarista'+(podeNo(p,0)&&podeNo(p,1)?'':' · '+TURNO[p.turno].toLowerCase())}${p.ativo?'':' · inativo'}</td><td>${nestaSem(p.id)} ${nestaSem(p.id)===1?'dia':'dias'} na semana</td><td>${conta(p.id)} em 28 dias</td><td>${p.user_id?'✓ recebe no app':'só WhatsApp'}</td><td><button data-x="editar" data-id="${esc(p.id)}">Editar</button></td></tr>`).join('')||'<tr><td colspan="8">Nenhum funcionário cadastrado.</td></tr>'}</tbody></table></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Chamado de</th><th>Função</th><th>Tipo</th><th>Nesta semana</th><th>28 dias</th><th>App</th><th></th></tr></thead><tbody>${sel.map(p=>`<tr${p.ativo?'':' style="opacity:.55"'}><td><b>${esc(p.nome)}</b></td><td>${esc(p.apelido||'—')}</td><td>${esc(FUNC[p.funcao])}</td><td>${p.fixo?`Fixo · ${p.entrada?horario({inicio:p.entrada,fim:p.saida,inicio2:p.entrada2,fim2:p.saida2}):'<b style="color:var(--bad)">sem horário</b>'} · ${p.folga==null?'<b style="color:var(--bad)">sem folga</b>':'folga '+SEM[p.folga]}`:'Diarista'+(podeNo(p,0)&&podeNo(p,1)?'':' · '+TURNO[p.turno].toLowerCase())}${p.ativo?'':' · inativo'}</td><td>${nestaSem(p.id)} ${nestaSem(p.id)===1?'dia':'dias'} na semana</td><td>${conta(p.id)} em 28 dias</td><td>${p.user_id?'✓ recebe no app':'só WhatsApp'}</td><td><button data-x="editar" data-id="${esc(p.id)}">Editar</button></td></tr>`).join('')||'<tr><td colspan="8">Nenhum funcionário cadastrado.</td></tr>'}</tbody></table></div>
       <details class="card" style="margin:16px 0"><summary><b>Turnos e quantas pessoas por função</b></summary>
         <p class="small muted">Os fixos entram todos os dias, no horário deles, além destas vagas. O horário e a folga ficam em Funcionários, no botão Editar.</p>
         <div class="vg small muted"><span></span><span>Manhã</span><span>Noite</span></div>
@@ -180,19 +192,22 @@ function cria(c){
     d.onclose=()=>{if(d.returnValue&&d.returnValue!=='cancel')fn(d.returnValue,d)};d.showModal();
   }
   const pe=(ok)=>`<div style="display:flex;gap:8px;margin-top:14px"><button value="cancel" formnovalidate>Fechar</button><button class="pri" value="ok" style="flex:1">${ok}</button></div>`;
-  const horas=(a,b)=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="small muted">Entrada<input type="time" id="xI" value="${h5(a)}" required></label><label class="small muted">Saída<input type="time" id="xF" value="${h5(b)}" required></label></div>`;
-  const lidas=()=>{const i=$('#xI').value,f=$('#xF').value;if(!i||!f||min(f)<=min(i)){toast('A saída tem que ser depois da entrada, no mesmo dia');return null}return {inicio:i,fim:f}};
+  const dois=(a,b,x,y)=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="small muted">Volta (se houver)<input type="time" id="${x}" value="${a?h5(a):''}"></label><label class="small muted">Saída final<input type="time" id="${y}" value="${b?h5(b):''}"></label></div>`;
+  const horas=(a,b,a2,b2)=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="small muted">Entrada<input type="time" id="xI" value="${h5(a)}" required></label><label class="small muted">Saída<input type="time" id="xF" value="${h5(b)}" required></label></div>${dois(a2,b2,'xI2','xF2')}`;
+  const lidas=()=>{const i=$('#xI').value,f=$('#xF').value;if(!i||!f||min(f)<=min(i)){toast('A saída tem que ser depois da entrada, no mesmo dia');return null}
+    const i2=$('#xI2').value||null,f2=$('#xF2').value||null;if(!i2!==!f2||(i2&&(min(i2)<=min(f)||min(f2)<=min(i2)))){toast('Confira o segundo período');return null}
+    return {inicio:i,fim:f,inicio2:i2,fim2:f2}};
   const salvou=e=>{if(e)toast('Não salvou. Tente de novo.');return !e};
-  const proximas=id=>L.filter(r=>r.funcionario===id&&r.situacao==='convocado'&&r.resposta!=='nao'&&!(r.dia<hoje()||(r.dia===hoje()&&min(r.fim)<=minAgora()))).sort((a,b)=>a.dia.localeCompare(b.dia));
-  const textoWhats=(p,R)=>`Pousada Ponta da Asa\n\nOlá, ${cham(p)}! ${p.fixo?'Seu horário de trabalho':'Convocação de trabalho'}:\n${R.map(r=>`• ${SEM[dow(r.dia)]}, ${curto(r.dia)}, das ${h5(r.inicio)} às ${h5(r.fim)}`).join('\n')}${p.fixo?'':'\n\nResponda SIM se você vem ou NÃO se não pode.'}`;
-  const textoGrupo=()=>`Escala da equipe, ${curto(sem)} a ${curto(mais(sem,6))}\n\n`+dias().filter(d=>d>=hoje()).map(d=>`*${SEM[dow(d)][0].toUpperCase()+SEM[dow(d)].slice(1)}, ${curto(d)}*\n`+(doDia(d).filter(r=>vale(r)&&r.situacao==='convocado').map(r=>`${h5(r.inicio)} às ${h5(r.fim)}: ${cham(pessoa(r.funcionario))}`).join('\n')||'Ninguém convocado')).join('\n\n');
+  const proximas=id=>L.filter(r=>r.funcionario===id&&r.situacao==='convocado'&&r.resposta!=='nao'&&!(r.dia<hoje()||(r.dia===hoje()&&min(sai(r))<=minAgora()))).sort((a,b)=>a.dia.localeCompare(b.dia));
+  const textoWhats=(p,R)=>`Pousada Ponta da Asa\n\nOlá, ${cham(p)}! ${p.fixo?'Seu horário de trabalho':'Convocação de trabalho'}:\n${R.map(r=>`• ${SEM[dow(r.dia)]}, ${curto(r.dia)}, das ${horario(r).replace(' e ',' e das ')}`).join('\n')}${p.fixo?'':'\n\nResponda SIM se você vem ou NÃO se não pode.'}`;
+  const textoGrupo=()=>`Escala da equipe, ${curto(sem)} a ${curto(mais(sem,6))}\n\n`+dias().filter(d=>d>=hoje()).map(d=>`*${SEM[dow(d)][0].toUpperCase()+SEM[dow(d)].slice(1)}, ${curto(d)}*\n`+(doDia(d).filter(r=>vale(r)&&r.situacao==='convocado').map(r=>`${horario(r)}: ${cham(pessoa(r.funcionario))}`).join('\n')||'Ninguém convocado')).join('\n\n');
 
   function editaLinha(r){
     const p=pessoa(r.funcionario),conv=r.situacao==='convocado',passou=r.dia<hoje();
     dialogo(`<h3 style="font-size:20px">${esc(cham(p))}</h3><p class="small muted" style="margin:4px 0">${esc(FUNC[p.funcao])} · ${SEM[dow(r.dia)]}, ${curto(r.dia)}</p>
       ${conv&&r.resposta!=='nao'&&!passou?`<button value="whats" formnovalidate class="sea" style="width:100%;margin-top:6px">Avisar pelo WhatsApp</button>`:''}
       ${conv?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button value="sim" formnovalidate>Confirmou</button><button value="nao" formnovalidate>Não pode</button></div>`:''}
-      ${passou?'':horas(r.inicio,r.fim)}
+      ${passou?'':horas(r.inicio,r.fim,r.inicio2,r.fim2)}
       ${passou?'':`<button value="tirar" formnovalidate style="width:100%;margin-top:12px;color:var(--bad)">${conv?'Cancelar a convocação':'Tirar da escala'}</button>`}${passou?'<button value="cancel" style="width:100%;margin-top:12px">Fechar</button>':pe('Salvar horário')}`,
     async a=>{
       let e;
@@ -204,7 +219,7 @@ function cria(c){
         if(conv){if(!confirm(`Cancelar a convocação de ${cham(p)}? ${p.user_id?'A pessoa recebe um aviso no celular.':'Avise a pessoa pelo WhatsApp.'}`))return;({error:e}=await sb.rpc('cancelar_convocacao',{p_id:r.id}))}
         else({error:e}=await sb.from('escala').delete().eq('id',r.id));
       }else{
-        const h=lidas();if(!h||(h.inicio===h5(r.inicio)&&h.fim===h5(r.fim)))return;
+        const h=lidas();if(!h||horario(h)===horario(r))return;
         ({error:e}=await sb.from('escala').update({...h,situacao:'rascunho',resposta:null,respondido_em:null,aviso:null}).eq('id',r.id));
         if(!e&&conv)toast('Horário mudou. Toque em Convocar para avisar de novo.');
       }
@@ -225,7 +240,7 @@ function cria(c){
       const {error}=await sb.from('escala').upsert({dia:d,funcionario:f,...h,situacao:'rascunho',resposta:null,respondido_em:null,convocado_em:null,whats_em:null,aviso:null},{onConflict:'dia,funcionario'});
       salvou(error);abre();
     });
-    $('#escDlg').querySelectorAll('[data-tt]').forEach(b=>b.addEventListener('click',()=>{const t=cfg.turnos[b.dataset.tt];$('#xI').value=t[0];$('#xF').value=t[1]}));
+    $('#escDlg').querySelectorAll('[data-tt]').forEach(b=>b.addEventListener('click',()=>{const t=cfg.turnos[b.dataset.tt];$('#xI').value=t[0];$('#xF').value=t[1];$('#xI2').value=$('#xF2').value=''}));
   }
   function editaPessoa(p){
     const usados=new Set(P.filter(x=>!p||x.id!==p.id).map(x=>x.user_id));
@@ -235,14 +250,16 @@ function cria(c){
       <label class="small muted">Função<select id="pF">${Object.entries(FUNC).map(([k,n])=>`<option value="${k}" ${p&&p.funcao===k?'selected':''}>${n}</option>`).join('')}</select></label>
       <label class="small muted">Tipo<select id="pT"><option value="0">Diarista (entra no rodízio)</option><option value="1" ${p&&p.fixo?'selected':''}>Fixo (não entra no rodízio)</option></select></label>
       <label class="small muted">Turno<select id="pH">${Object.entries(TURNO).map(([k,n])=>`<option value="${k}" ${p&&p.turno===k?'selected':''}>${n}</option>`).join('')}</select></label>
-      <div id="pX" ${p&&p.fixo?'':'class="hidden"'}><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="small muted">Entrada<input type="time" id="pE" value="${p&&p.entrada?h5(p.entrada):''}"></label><label class="small muted">Saída<input type="time" id="pD" value="${p&&p.saida?h5(p.saida):''}"></label></div>
+      <div id="pX" ${p&&p.fixo?'':'class="hidden"'}><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="small muted">Entrada<input type="time" id="pE" value="${p&&p.entrada?h5(p.entrada):''}"></label><label class="small muted">Saída<input type="time" id="pD" value="${p&&p.saida?h5(p.saida):''}"></label></div>${dois(p&&p.entrada2,p&&p.saida2,'pE2','pD2')}
       <label class="small muted">Folga da semana<select id="pG"><option value="">Ainda não definida</option>${SEM.map((n,i)=>`<option value="${i}" ${p&&p.folga===i?'selected':''}>${n}</option>`).join('')}</select></label></div>
       <label class="small muted">Acesso no app de pedidos<select id="pU"><option value="">Não usa o app (avisar no WhatsApp)</option>${EQ.filter(e=>!usados.has(e.user_id)).map(e=>`<option value="${esc(e.user_id)}" ${p&&p.user_id===e.user_id?'selected':''}>${esc(e.nome)}</option>`).join('')}</select></label>
       ${p?`<label class="small muted">Situação<select id="pS"><option value="1">Ativo</option><option value="0" ${p.ativo?'':'selected'}>Inativo (não é mais chamado)</option></select></label>`:''}${pe('Salvar')}`,async()=>{
       const nome=$('#pN').value.trim();if(!nome){toast('Escreva o nome');return}
       const fixo=$('#pT').value==='1',en=fixo&&$('#pE').value||null,sa=fixo&&$('#pD').value||null;
       if(!en!==!sa||(en&&min(sa)<=min(en))){toast('Confira a entrada e a saída');return}
-      const v={turno:$('#pH').value,entrada:en,saida:sa,folga:fixo&&$('#pG').value!==''?+$('#pG').value:null,nome,apelido:$('#pA').value.trim(),funcao:$('#pF').value,fixo,user_id:$('#pU').value||null,ativo:p?$('#pS').value==='1':true};
+      const e2=en&&$('#pE2').value||null,s2=en&&$('#pD2').value||null;
+      if(!e2!==!s2||(e2&&(min(e2)<=min(sa)||min(s2)<=min(e2)))){toast('Confira o segundo período');return}
+      const v={entrada2:e2,saida2:s2,turno:$('#pH').value,entrada:en,saida:sa,folga:fixo&&$('#pG').value!==''?+$('#pG').value:null,nome,apelido:$('#pA').value.trim(),funcao:$('#pF').value,fixo,user_id:$('#pU').value||null,ativo:p?$('#pS').value==='1':true};
       const {error}=p?await sb.from('funcionarios').update(v).eq('id',p.id):await sb.from('funcionarios').insert(v);
       salvou(error);abre();
     });
@@ -258,7 +275,7 @@ function cria(c){
     else if(x==='sugerir'){
       const n=sugere({pessoas:P,linhas:L,cfg,dias:dias(),agoraDia:hoje(),agoraMin:minAgora()});
       if(!n.length){toast('Nada a preencher: vagas completas ou ninguém disponível');return}
-      const {error}=await sb.from('escala').insert(n.map(({dia,funcionario,inicio,fim})=>({dia,funcionario,inicio,fim})));
+      const {error}=await sb.from('escala').insert(n.map(({dia,funcionario,inicio,fim,inicio2,fim2})=>({dia,funcionario,inicio,fim,inicio2:inicio2||null,fim2:fim2||null})));
       if(salvou(error))toast(n.length+(n.length===1?' turno sugerido':' turnos sugeridos')+'. Confira antes de convocar.');await abre();
     }else if(x==='convocar'){
       const R=L.filter(r=>r.situacao==='rascunho'&&r.dia>=hoje()&&r.dia>=sem&&r.dia<=mais(sem,6)),ps=[...new Set(R.map(r=>r.funcionario))].map(pessoa),w=ps.filter(p=>!p.user_id);
@@ -287,8 +304,8 @@ function cria(c){
   return {abre,carregaMinha,responde,comecou,minhas:()=>minha,fixo:()=>!!(sou&&sou.fixo),abertas,
     atualiza(){if(!adm()&&c.visivel())renderMinha()},
     fala(r){const d=r.dia===hoje()?'hoje':r.dia===mais(hoje(),1)?'amanhã':'';const h=x=>{const m=min(x);return Math.floor(m/60)+(m%60?' e '+m%60:'')};
-      return `${d?d+', ':''}${SEM[dow(r.dia)]}${[0,6].includes(dow(r.dia))?'':'-feira'}, dia ${+r.dia.slice(8)}, das ${h(r.inicio)} às ${h(r.fim)} horas`},
-    rotulo:r=>`${quando(r.dia)}, ${curto(r.dia)}`,horario:r=>`${h5(r.inicio)} às ${h5(r.fim)}`};
+      return `${d?d+', ':''}${SEM[dow(r.dia)]}${[0,6].includes(dow(r.dia))?'':'-feira'}, dia ${+r.dia.slice(8)}, ${partes(r).map(([a,b])=>`das ${h(a)} às ${h(b)} horas`).join(', e depois ')}`},
+    rotulo:r=>`${quando(r.dia)}, ${curto(r.dia)}`,horario};
 }
-window.Escala={cria,sugere,buracos};
+window.Escala={cria,sugere,buracos,alertas};
 })();
