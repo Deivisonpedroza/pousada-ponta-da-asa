@@ -136,6 +136,16 @@ function cria(c){
       ${meu?'':`<div class="rel" aria-label="${min} minutos de espera">${min>=5?'⏰🔴':min>=2?'⏰🟡':'⏰🟢'}</div>`}
       ${b('ouvir'+(falando===o.id?' falando':''),'ouvir',falando===o.id?'⏹️':'🔊',falando===o.id?'Parar':'Ouvir')}${acao}</div>`;
   }
+  // convocação: sem resposta fica no alto; respondida ou cancelada, embaixo dos pedidos
+  function convoca(r){
+    const E=c.escala(),k='esc-'+r.id,canc=r.situacao==='cancelado',s=canc?'canc':r.resposta||'esp',ini=E.comecou(r);
+    const b=(cl,a,f,t)=>`<button class="${cl}" data-m="${a}" data-id="${esc(r.id)}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
+    return `<div class="cx" style="--cor:${canc||s==='nao'?'#5c5c5c':s==='sim'?'#18794e':'#a84300'}"><div class="lugar"><span class="f" aria-hidden="true">💼</span><span class="n" style="font-size:34px">${esc(E.horario(r))}</span></div>
+      <div class="nome">${esc(E.rotulo(r))}</div><div class="rel" aria-hidden="true">${canc?'❌ 🏠':s==='sim'?'👍':s==='nao'?'👎':'❓'}</div>
+      ${b('ouvir'+(falando===k?' falando':''),'escOuvir',falando===k?'⏹️':'🔊',falando===k?'Parar':'Ouvir')}${s==='esp'&&!ini?`<div class="dois">${b('fim','escSim','👍','Vou')}${b('nao','escNao','👎','Não posso')}</div>`:''}</div>`;
+  }
+  const textoConvoca=r=>{const q=c.escala().fala(r);return r.situacao==='cancelado'?`Trabalho cancelado. Não precisa vir ${q}.`:r.resposta==='sim'?`Você confirmou. Trabalho ${q}.`:r.resposta==='nao'?`Você avisou que não pode vir ${q}.`:`Você está chamado para trabalhar ${q}.`+(c.escala().comecou(r)?'':' Se você vem, toque no verde. Se não pode, toque no vermelho.')};
+  const convocacoes=()=>c.escala&&c.escala()?c.escala().minhas():[];
   function render(){
     const ativo=c.visivel();el.classList.toggle('hidden',!ativo);
     if(!ativo){if(falando){falando=null;cala()}return}
@@ -148,8 +158,10 @@ function cria(c){
     if(me.em_servico===false)h+='<div class="faixa"><span class="f">🌙</span>Folga</div>';
     if(c.podeInstalar())h+=g('instalar','📲','Instalar','vou');
     if(!c.avisosLigados())h+=g('avisos','🔔','Ligar avisos','vou');
-    h+=novos.map(cartao).join('')+meus.map(cartao).join('');
+    const cv=convocacoes(),ab=cv.filter(r=>r.situacao==='convocado'&&!r.resposta);
+    h+=novos.map(cartao).join('')+ab.map(convoca).join('')+meus.map(cartao).join('');
     if(!novos.length&&!meus.length&&!semNet)h+=`<div class="vazio"><div class="f" aria-hidden="true">😎👍</div><b>Nenhum pedido agora</b></div>${g('nada','🔊','Ouvir','ouvir')}`;
+    h+=cv.filter(r=>!ab.includes(r)).slice(0,3).map(convoca).join('');
     if(h!==html){
       html=h;el.innerHTML=h;
       el.querySelectorAll('img[data-f]').forEach(i=>i.addEventListener('error',()=>{const s=document.createElement('span');s.className='f';s.textContent=i.dataset.f;i.replaceWith(s)}));
@@ -176,6 +188,15 @@ function cria(c){
     if(m==='nada'){diz('Nenhum pedido agora.');return}
     if(m==='avisos'){diz('Se o celular perguntar, toque em permitir.');c.ligaAvisos();setTimeout(render,3000);return}
     if(m==='instalar'){c.instala();return}
+    if(m.startsWith('esc')){
+      const r=convocacoes().find(x=>x.id===id),k='esc-'+id;if(!r)return;
+      if(m==='escOuvir'){if(falando===k){falando=null;cala();render()}else fala(textoConvoca(r),k);return}
+      if(ocupado)return;ocupado=true;
+      try{const v=await c.escala().responde(id,m==='escSim');
+        fala(v==='ok'?(m==='escSim'?'Certo. Você confirmou. Trabalho '+c.escala().fala(r)+'.':'Tudo bem. O administrador vai saber que você não pode.'):v==='mudou'?'Esta convocação mudou. Toque em ouvir de novo.':'Não salvou. Tente de novo.');
+      }catch(_){fala('Não salvou. Tente de novo.')}finally{ocupado=false}
+      return;
+    }
     if(!o)return;
     if(m==='ouvir'){if(falando===id){falando=null;cala();render()}else fala(completo(o),id);return}
     if(m==='fim'){confirma=id;fala(`Terminou ${limpa(o.localNome)}? Se terminou, toque no verde. Se ainda não, toque no vermelho.`);return}

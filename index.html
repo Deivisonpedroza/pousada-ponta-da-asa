@@ -161,6 +161,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div><h1><img src="logo.webp" alt="Pousada Ponta da Asa" width="250" height="73"></h1><div class="mode" id="mode"></div></div>
   <nav id="nav" class="hidden">
     <a href="#painel">Painel</a>
+    <a href="#escala">Escala</a>
     <a href="#relatorio">Relatório</a>
     <a href="#chales">Check-in</a>
     <a href="#qrcodes">QR codes</a>
@@ -276,6 +277,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <button id="soundBtn">Ativar som de novo pedido</button>
     <span class="small muted" id="clock"></span>
   </div>
+  <a id="escAviso" class="card hidden" href="#escala" style="display:block;border-color:var(--coral);margin-bottom:12px;color:inherit"><b id="escAvisoTxt"></b> <span class="small">Toque para ver o dia e o horário.</span></a>
   <div id="folgaAviso" class="card hidden" style="border-color:var(--warn);margin-bottom:12px"><b style="color:var(--warn)">Você está de folga neste período.</b> <span class="small">Não recebe avisos de pedido no celular. O administrador muda isso na tela Equipe.</span>
   </div>
   <p class="small muted hidden" id="pushHint" style="margin:0 0 10px"></p>
@@ -286,6 +288,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="col"><h3><span id="hEntregue">Entregues hoje</span> <span id="cEntregue">0</span></h3><div id="lEntregue"></div></div>
   </div>
 </section>
+
+<section id="v-escala" class="hidden"><p class="muted">Carregando…</p></section>
 
 <section id="v-relatorio" class="hidden">
   <h2 id="repTitle" style="font-size:30px;margin:8px 0 14px">Atendimento de hoje</h2>
@@ -421,6 +425,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261228a"></script>
+<script src="app.js?v=20261228b"></script>
 </body>
 </html>
