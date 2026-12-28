@@ -128,6 +128,8 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 .pi .ds{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pi .nm{font-weight:600;line-height:1.25}
 .pi .pr{font-variant-numeric:tabular-nums;font-weight:600;color:var(--sea2)}
+.pi.fora img,.pi.fora .nm,.pi.fora .ds,.pi.fora .pr{opacity:.5}
+.pi .enc{text-align:center;font-weight:600}
 .qty{display:flex;align-items:center;gap:4px}
 .qty button{min-height:40px;min-width:40px;padding:0;border-radius:99px;font-size:20px;line-height:1}
 .qty .add{background:var(--coral);border-color:var(--coral);color:#014553;font-weight:700}
@@ -360,6 +362,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="cv-row"><button id="cvVoltar" aria-label="Voltar">← Voltar</button><div style="flex:1"><div class="small muted">Cardápio · <span id="cvLoc"></span></div><b style="font-family:Sora;font-size:18px">O que vai ser?</b></div></div>
     <input id="cvBusca" type="search" placeholder="Buscar: cerveja, camarão, picolé…" autocomplete="off">
     <div id="cvCats" class="cv-cats"></div>
+    <div id="cvCoz" class="small hidden" role="status" style="margin:0"></div>
   </div>
   <div id="cvList" class="cv-list"></div>
   <div class="cv-bar"><button id="cvVer" class="pri" disabled>Seu pedido está vazio</button></div>
@@ -369,6 +372,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <dialog id="cartDlg"><form method="dialog">
   <h3 style="font-size:20px;margin-bottom:4px">Seu pedido</h3>
   <p class="small muted" style="margin-top:0" id="cartLoc"></p>
+  <div id="cartCoz" class="rest hidden" role="alert"></div>
   <div id="cartList" class="cart-list"></div>
   <div class="cart-tot"><span>Total</span><b id="cartTot">R$ 0,00</b></div>
   <label class="small muted" for="cartObs">Observação (opcional)</label>
@@ -425,6 +429,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261228c"></script>
+<script src="app.js?v=20261228d"></script>
 </body>
 </html>
