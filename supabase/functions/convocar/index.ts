@@ -13,6 +13,8 @@ const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const dia = (d: string) => `${SEM[new Date(d + "T12:00:00Z").getUTCDay()]} ${d.slice(8)}/${d.slice(5, 7)}`;
 const turno = (l: Linha) => `${dia(l.dia)}, das ${l.inicio.slice(0, 5)} às ${l.fim.slice(0, 5)}` +
   (l.inicio2 && l.fim2 ? ` e das ${l.inicio2.slice(0, 5)} às ${l.fim2.slice(0, 5)}` : "");
+// muitos dias não cabem no aviso: mostra os 3 primeiros e o resto fica no app
+const lista = (ls: Linha[]) => ls.slice(0, 3).map(turno).join("; ") + (ls.length > 3 ? `; e mais ${ls.length - 3} no app` : "");
 let ready = false;
 
 Deno.serve(async (req) => {
@@ -54,8 +56,8 @@ Deno.serve(async (req) => {
         quem: (x) => x === u,
         title: aviso === "convocacao" ? (F[f].fixo ? "Seu horário de trabalho" : "Convocação de trabalho") : "Convocação cancelada",
         body: aviso === "convocacao"
-          ? `${ls.map(turno).join("; ")}. ${F[f].fixo ? "" : "Toque para responder."}`
-          : `Você não precisa mais vir: ${ls.map(turno).join("; ")}.`,
+          ? `${lista(ls)}. ${F[f].fixo ? "" : "Toque para responder."}`
+          : `Você não precisa mais vir: ${lista(ls)}.`,
         tag: `${aviso}-${ls[0].id}`,
       });
     }
