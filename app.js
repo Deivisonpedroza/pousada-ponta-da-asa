@@ -94,7 +94,7 @@ function modoAudioEntrar(v){
 /* ---------- escala da equipe ---------- */
 // Arquivo à parte, carregado só para a equipe. Se não carregar, o painel de pedidos segue normal.
 let ESC=null,escLoad=null;
-const escArquivo=()=>escLoad=escLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='escala.js?v=20261228b';s.onload=()=>ok(window.Escala);s.onerror=()=>{escLoad=null;s.remove();no(new Error('escala'))};document.head.appendChild(s)});
+const escArquivo=()=>escLoad=escLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='escala.js?v=20261228c';s.onload=()=>ok(window.Escala);s.onerror=()=>{escLoad=null;s.remove();no(new Error('escala'))};document.head.appendChild(s)});
 async function escala(){
   try{const M=await escArquivo();if(!ESC)ESC=M.cria({sb,esc,toast,agora,me:()=>me,visivel:()=>curView==='escala',mudou:avisoEscala});
     if(me&&await ESC.carregaMinha())avisoEscala()}catch(e){console.error(e)}
