@@ -779,23 +779,40 @@ async function pushOff(){
   try{if(!pushOk())return;const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
     if(sub){await sb.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}catch(e){}
 }
+// toda falha ao ligar os avisos abre esta janela, com o que fazer e um detalhe técnico para mandar numa foto
+function pushAjuda(titulo,passos,erro){
+  $('#avTit').textContent=titulo;
+  $('#avPassos').replaceChildren(...passos.map(t=>{const l=document.createElement('li');l.textContent=t;return l}));
+  $('#avDet').textContent=`Detalhe: ${isIOS?'iPhone':'outro aparelho'} · ${standalone?'aberto pelo ícone':'aberto no navegador'} · avisos ${pushOk()?'aceitos':'não aceitos'} · permissão ${'Notification' in window?Notification.permission:'nenhuma'}${erro?' · '+String(erro.name||'')+' '+String(erro.message||erro).slice(0,120):''}`;
+  if(MA)MA.aviso('Os avisos não ligaram. Mostre o celular ao administrador.');
+  const d=$('#avDlg');if(!d.open)d.showModal();
+}
+const REINSTALA=['Apague o ícone da pousada da Tela de Início, se já existir.','Abra pedidos.pontadaasa.com.br/#painel no Safari (a bússola azul).','Toque em Compartilhar (o quadrado com a seta para cima) e em "Adicionar à Tela de Início".','Se aparecer "Abrir como App da Web", deixe ligado. Toque em Adicionar.','Abra o app pelo ícone novo, entre de novo, toque em "Ativar avisos no celular" e em Permitir.'];
+const noPrazo=(p,ms,oque)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('sem resposta: '+oque)),ms))]);
+let ligandoAvisos=false;
 $('#pushBtn').addEventListener('click',async()=>{
+  if(ligandoAvisos)return;
   if(!pushOk()){
-    if(isIOS&&!standalone)pushHint('No iPhone: toque no botão Compartilhar (quadrado com seta) → "Adicionar à Tela de Início". Depois abra o app pelo ícone novo, entre de novo e toque em "Ativar avisos no celular".');
-    else pushHint('Este navegador não recebe avisos. No Android use o Chrome; no iPhone, iOS 16.4 ou mais novo.');
+    if(isIOS)pushAjuda(standalone?'Este iPhone não aceitou os avisos':'No iPhone, os avisos só funcionam pelo ícone do app',standalone?['Confira se o iPhone está atualizado: precisa do iOS 16.4 ou mais novo.',...REINSTALA]:REINSTALA);
+    else pushAjuda('Este navegador não recebe avisos',['Abra pedidos.pontadaasa.com.br/#painel no Chrome ou no Samsung Internet.','Toque em "Ativar avisos no celular" e em Permitir.']);
     return}
+  ligandoAvisos=true;$('#pushBtn').textContent='Aguarde…';
   try{
-    const perm=await Notification.requestPermission();
-    if(perm!=='granted'){pushHint('Os avisos foram bloqueados. Libere em Configurações do celular → Notificações → '+(standalone?'Pedidos PdA':'Chrome/Safari')+', e toque aqui de novo.');return}
-    const reg=await pushReg();await navigator.serviceWorker.ready;
-    const novo=()=>reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+    const perm=await noPrazo(Notification.requestPermission(),60000,'permissão');
+    if(perm!=='granted'){
+      if(isIOS)pushAjuda('Os avisos não foram permitidos',['Abra Ajustes → Notificações → Pedidos PdA e ligue "Permitir Notificações".','Volte ao app e toque de novo em "Ativar avisos no celular".','Se "Pedidos PdA" não aparecer nos Ajustes, instale o app de novo:',...REINSTALA]);
+      else pushAjuda('Os avisos não foram permitidos',['Abra Configurações do celular → Notificações → Notificações do aplicativo.',standalone?'Escolha Pedidos PdA (ou o navegador) e ligue "Permitir notificações".':'Escolha o navegador que você usa e ligue "Permitir notificações".','Volte ao app e toque de novo em "Ativar avisos no celular".']);
+      return}
+    await noPrazo(pushReg(),15000,'registro');const reg=await noPrazo(navigator.serviceWorker.ready,15000,'serviço de avisos');
+    const novo=()=>noPrazo(reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)}),20000,'inscrição');
     let sub=await reg.pushManager.getSubscription(),salvo=!!sub&&await pushSave(sub);
     // sem registro, ou registro preso a outra pessoa que usou este celular: cria um novo
     if(!salvo){if(sub)await sub.unsubscribe();sub=await novo();salvo=await pushSave(sub)}
-    if(!salvo){toast('Não consegui ligar os avisos. Tente de novo.');return}
+    if(!salvo)throw new Error('não salvou');
     await pushState();await pushSync();toast('Avisos ligados!');
-    reg.showNotification('Avisos ligados ✓',{body:'É assim que cada pedido novo vai tocar.',icon:'icon-192.png',vibrate:[300,120,300]});
-  }catch(e){toast('Não consegui ligar os avisos neste celular.');console.error(e)}
+    reg.showNotification('Avisos ligados ✓',{body:'É assim que cada pedido novo vai tocar.',icon:'icon-192.png',vibrate:[300,120,300]}).catch(()=>{});
+  }catch(e){console.error(e);pushAjuda('Não consegui ligar os avisos',['Confira se o celular está com internet.','Feche o app por completo, abra de novo e toque em "Ativar avisos no celular".','Se continuar assim, mande uma foto desta tela para o administrador.'],e)}
+  finally{ligandoAvisos=false;await pushState()}
 });
 
 /* ---------- boot ---------- */
