@@ -357,12 +357,12 @@ async function pollMine(){
 /* ---------- cardápio ---------- */
 let cart={};// 'c-i' -> qtd
 const PI=k=>{const [c,i]=k.split('-').map(Number);const it=CARDAPIO[c].i[i];return {n:it[0],p:it[1],img:it[2],d:it[3]}};
-// A cozinha recebe o último pedido às 21:00, hora da pousada. Bebidas, sorvetes e frigobar continuam. O banco confere de novo (trg_cozinha_pedidos):
+// A cozinha recebe pedidos das 07:00 às 21:00, hora da pousada. Bebidas, sorvetes e frigobar continuam. O banco confere de novo (trg_cozinha_pedidos):
 // produto novo da cozinha entra também na função itens_cozinha().
-const COZ_FIM=21,COZ_CATS=['Porções','Almoço/Jantar','Saladas','Caldinhos','Café e lanches','Sobremesa'],COZ_FORA=['Café 500gr Don Quim (100% Arábico)'];
+const COZ_INI=7,COZ_FIM=21,COZ_CATS=['Porções','Almoço/Jantar','Saladas','Caldinhos','Café e lanches','Sobremesa'],COZ_FORA=['Café 500gr Don Quim (100% Arábico)'];
 const daCozinha=k=>{const [c,i]=k.split('-').map(Number);return COZ_CATS.includes(CARDAPIO[c].c)&&!COZ_FORA.includes(CARDAPIO[c].i[i][0])};
-const cozFechada=()=>new Date(agora()-FUSO_MS).getUTCHours()>=COZ_FIM;
-const COZ_AVISO='A cozinha encerrou os pedidos às 21:00.';
+const cozFechada=()=>{const h=new Date(agora()-FUSO_MS).getUTCHours();return h<COZ_INI||h>=COZ_FIM};
+const COZ_AVISO='A cozinha encerrou às 21:00 e volta às 07:00.';
 const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 let cvCat=0;
 function openCard(){
@@ -379,13 +379,13 @@ function renderCats(){
   $('#cvCats').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{cvCat=+b.dataset.c;$('#cvBusca').value='';renderCats();renderCard();$('#cvList').scrollTop=0}));
   const on=$('#cvCats .chip.on');on&&on.scrollIntoView({block:'nearest',inline:'center'});
 }
-// Aviso no alto do cardápio: antes das 21:00 só nas categorias da cozinha; depois, sempre.
+// Aviso no alto do cardápio: com a cozinha aberta, só nas categorias dela; fechada, sempre.
 let cozEra=null;
 function renderCoz(){
   const f=cozEra=cozFechada(),n=$('#cvCoz'),busca=$('#cvBusca').value.trim();
   n.classList.toggle('rest',f);
   n.classList.toggle('hidden',!f&&(!!busca||!COZ_CATS.includes(CARDAPIO[cvCat].c)));
-  n.textContent=f?COZ_AVISO+' Bebidas, sorvetes e frigobar continuam disponíveis.':'A cozinha recebe pedidos até as 21:00.';
+  n.textContent=f?COZ_AVISO+' Bebidas, sorvetes e frigobar continuam disponíveis.':'A cozinha recebe pedidos das 07:00 às 21:00.';
 }
 // Tira do pedido o que a cozinha não faz mais e diz o que saiu. Devolve true se tirou algo.
 function tiraCozinha(){
@@ -394,12 +394,12 @@ function tiraCozinha(){
   $('#cartCoz').textContent=COZ_AVISO+' Tiramos do seu pedido: '+ks.map(k=>PI(k).n).join(', ')+'.';
   ks.forEach(k=>delete cart[k]);updBar();renderCard();return true;
 }
-// Com o cardápio aberto na virada das 21:00, a tela muda sozinha.
+// Com o cardápio aberto na virada das 21:00 ou das 07:00, a tela muda sozinha.
 setInterval(()=>{if(curView==='hospede'&&!$('#cardView').classList.contains('hidden')&&cozFechada()!==cozEra){renderCard();if($('#cartDlg').open&&tiraCozinha())renderCart()}},10000);
 function piRow(k){
   const it=PI(k),q=cart[k]||0,fora=daCozinha(k)&&cozFechada();
   return `<div class="pi${fora?' fora':''}" data-k="${k}"><img loading="lazy" alt="" src="${esc(CARD_IMG+it.img)}" onerror="this.style.visibility='hidden'"><div><div class="nm">${esc(it.n)}</div>${it.d?`<div class="small muted ds">${esc(it.d)}</div>`:''}<div class="pr">${brl(it.p)}</div></div>
-  ${fora?'<div class="small enc">Encerrado<br>às 21:00</div></div>':`<div class="qty">${q?`<button type="button" data-d="-1" aria-label="Tirar um ${esc(it.n)}">−</button><span>${q}</span>`:''}<button type="button" class="add" data-d="1" aria-label="Adicionar ${esc(it.n)}">+</button></div></div>`}`;
+  ${fora?'<div class="small enc">Volta<br>às 07:00</div></div>':`<div class="qty">${q?`<button type="button" data-d="-1" aria-label="Tirar um ${esc(it.n)}">−</button><span>${q}</span>`:''}<button type="button" class="add" data-d="1" aria-label="Adicionar ${esc(it.n)}">+</button></div></div>`}`;
 }
 function renderCard(){
   renderCoz();
