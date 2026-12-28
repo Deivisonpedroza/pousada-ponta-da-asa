@@ -144,7 +144,7 @@ function cria(c){
       <div class="nome">${esc(E.rotulo(r))}</div><div class="rel" aria-hidden="true">${canc?'❌ 🏠':s==='sim'?'👍':s==='nao'?'👎':'❓'}</div>
       ${b('ouvir'+(falando===k?' falando':''),'escOuvir',falando===k?'⏹️':'🔊',falando===k?'Parar':'Ouvir')}${s==='esp'&&!ini?`<div class="dois">${b('fim','escSim','👍','Vou')}${b('nao','escNao','👎','Não posso')}</div>`:''}</div>`;
   }
-  const textoConvoca=r=>{const q=c.escala().fala(r);return r.situacao==='cancelado'?`Trabalho cancelado. Não precisa vir ${q}.`:r.resposta==='sim'?`Você confirmou. Trabalho ${q}.`:r.resposta==='nao'?`Você avisou que não pode vir ${q}.`:`Você está chamado para trabalhar ${q}.`+(c.escala().comecou(r)?'':' Se você vem, toque no verde. Se não pode, toque no vermelho.')};
+  const textoConvoca=r=>{const q=c.escala().fala(r);return r.situacao==='cancelado'?`Trabalho cancelado. Não precisa vir ${q}.`:r.resposta==='sim'?(c.escala().fixo()?`Seu horário de trabalho: ${q}.`:`Você confirmou. Trabalho ${q}.`):r.resposta==='nao'?`Você avisou que não pode vir ${q}.`:`Você está chamado para trabalhar ${q}.`+(c.escala().comecou(r)?'':' Se você vem, toque no verde. Se não pode, toque no vermelho.')};
   const convocacoes=()=>c.escala&&c.escala()?c.escala().minhas():[];
   function render(){
     const ativo=c.visivel();el.classList.toggle('hidden',!ativo);
@@ -161,7 +161,7 @@ function cria(c){
     const cv=convocacoes(),ab=cv.filter(r=>r.situacao==='convocado'&&!r.resposta);
     h+=novos.map(cartao).join('')+ab.map(convoca).join('')+meus.map(cartao).join('');
     if(!novos.length&&!meus.length&&!semNet)h+=`<div class="vazio"><div class="f" aria-hidden="true">😎👍</div><b>Nenhum pedido agora</b></div>${g('nada','🔊','Ouvir','ouvir')}`;
-    h+=cv.filter(r=>!ab.includes(r)).slice(0,3).map(convoca).join('');
+    h+=cv.filter(r=>!ab.includes(r)).slice(0,cv.length&&c.escala().fixo()?1:3).map(convoca).join('');
     if(h!==html){
       html=h;el.innerHTML=h;
       el.querySelectorAll('img[data-f]').forEach(i=>i.addEventListener('error',()=>{const s=document.createElement('span');s.className='f';s.textContent=i.dataset.f;i.replaceWith(s)}));

@@ -7,8 +7,13 @@ create table if not exists public.funcionarios (
   funcao text not null check (funcao in ('cozinha','atendimento','governanca','lavanderia','servicos')),
   fixo boolean not null default false,
   ativo boolean not null default true,
+  -- só para os fixos: horário de sempre e dia de folga (0 = domingo)
+  entrada time,
+  saida time,
+  folga smallint check (folga between 0 and 6),
   user_id uuid unique references public.equipe(user_id) on delete set null,
-  criado_em timestamptz not null default now()
+  criado_em timestamptz not null default now(),
+  check ((entrada is null) = (saida is null) and (entrada is null or saida > entrada))
 );
 
 create table if not exists public.escala (
@@ -72,9 +77,11 @@ language plpgsql security definer set search_path to '' as $$
 declare n integer; agora timestamp := now() at time zone 'America/Maceio';
 begin
   if not public.is_admin() then raise exception 'sem_permissao' using errcode = 'P0001'; end if;
-  update public.escala set situacao = 'convocado', convocado_em = now(), resposta = null,
-      respondido_em = null, whats_em = null, aviso = 'convocacao'
-    where situacao = 'rascunho' and dia between p_de and p_ate and dia + fim > agora;
+  -- O fixo não precisa responder: entra já confirmado e só recebe o horário.
+  update public.escala e set situacao = 'convocado', convocado_em = now(),
+      resposta = case when f.fixo then 'sim' end, respondido_em = null, whats_em = null, aviso = 'convocacao'
+    from public.funcionarios f
+    where f.id = e.funcionario and e.situacao = 'rascunho' and e.dia between p_de and p_ate and e.dia + e.fim > agora;
   get diagnostics n = row_count;
   if n > 0 then perform public.enviar_avisos_escala(); end if;
   return n;

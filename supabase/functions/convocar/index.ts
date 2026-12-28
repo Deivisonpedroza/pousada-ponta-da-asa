@@ -32,9 +32,9 @@ Deno.serve(async (req) => {
     webpush.setVapidDetails(c.vapid_subject, c.vapid_public, c.vapid_private);
     ready = true;
   }
-  const { data: func } = await db.from("funcionarios").select("id,nome,apelido,user_id");
+  const { data: func } = await db.from("funcionarios").select("id,nome,apelido,user_id,fixo");
   const F = Object.fromEntries((func ?? []).map((f: { id: string }) => [f.id, f])) as
-    Record<string, { nome: string; apelido: string; user_id: string | null }>;
+    Record<string, { nome: string; apelido: string; user_id: string | null; fixo: boolean }>;
   const { data: equipe } = await db.from("equipe").select("user_id,papel").eq("aprovado", true);
   const aprovados = new Set((equipe ?? []).map((e: { user_id: string }) => e.user_id));
   const admins = new Set((equipe ?? []).filter((e: { papel: string }) => e.papel === "admin")
@@ -51,9 +51,9 @@ Deno.serve(async (req) => {
       if (!u || !aprovados.has(u)) continue;
       envios.push({
         quem: (x) => x === u,
-        title: aviso === "convocacao" ? "Convocação de trabalho" : "Convocação cancelada",
+        title: aviso === "convocacao" ? (F[f].fixo ? "Seu horário de trabalho" : "Convocação de trabalho") : "Convocação cancelada",
         body: aviso === "convocacao"
-          ? `${ls.map(turno).join("; ")}. Toque para responder.`
+          ? `${ls.map(turno).join("; ")}. ${F[f].fixo ? "" : "Toque para responder."}`
           : `Você não precisa mais vir: ${ls.map(turno).join("; ")}.`,
         tag: `${aviso}-${ls[0].id}`,
       });
