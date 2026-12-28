@@ -7,6 +7,8 @@ create table if not exists public.funcionarios (
   funcao text not null check (funcao in ('cozinha','atendimento','governanca','lavanderia','servicos')),
   fixo boolean not null default false,
   ativo boolean not null default true,
+  -- em que turno a pessoa aceita trabalhar
+  turno text not null default 'qualquer' check (turno in ('qualquer','dia','noite')),
   -- só para os fixos: horário de sempre e dia de folga (0 = domingo)
   entrada time,
   saida time,

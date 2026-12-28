@@ -2,6 +2,8 @@
    Carregado só para quem entrou no painel. Quem pode ver o quê é decidido pelo banco (políticas da tabela escala). */
 (function(){
 const FUNC={cozinha:'Cozinha',atendimento:'Atendimento',governanca:'Governança',lavanderia:'Lavanderia',servicos:'Serviços gerais'};
+const TURNO={qualquer:'Dia ou noite',dia:'Só de dia',noite:'Só à noite'};
+const podeNo=(p,t)=>!p.turno||p.turno==='qualquer'||p.turno===(t?'noite':'dia');
 const SEM=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
 const DESCANSO=11*60,SEGUIDOS=6,JANELA=28;// 11 h entre um turno e outro; até 6 dias seguidos; rodízio olha 28 dias
 const CSS=`
@@ -53,7 +55,7 @@ function sugere({pessoas,linhas,cfg,dias,agoraDia,agoraMin}){
     let falta=(cfg.vagas[fn]||[0,0])[t]-time.filter(p=>{const r=vivo(p.id,d);return r&&turnoDe(r)===t}).length;
     while(falta-->0){
       const c=time.filter(p=>{
-        if(!p.ativo||de(p.id,d))return false;
+        if(!p.ativo||!podeNo(p,t)||de(p.id,d))return false;
         const a=vivo(p.id,mais(d,-1)),b=vivo(p.id,mais(d,1));
         if(a&&1440-min(a.fim)+min(ini)<DESCANSO)return false;
         if(b&&1440-min(fim)+min(b.inicio)<DESCANSO)return false;
@@ -157,7 +159,7 @@ function cria(c){
       ${D.map(cartaoDia).join('')}
       <h2 style="font-size:24px;margin:24px 0 8px">Funcionários</h2>
       <button data-x="novo" class="pri" style="margin-bottom:8px">+ Novo funcionário</button>
-      <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Chamado de</th><th>Função</th><th>Tipo</th><th>Nesta semana</th><th>28 dias</th><th>App</th><th></th></tr></thead><tbody>${sel.map(p=>`<tr${p.ativo?'':' style="opacity:.55"'}><td><b>${esc(p.nome)}</b></td><td>${esc(p.apelido||'—')}</td><td>${esc(FUNC[p.funcao])}</td><td>${p.fixo?`Fixo · ${p.entrada?h5(p.entrada)+' às '+h5(p.saida):'<b style="color:var(--bad)">sem horário</b>'} · ${p.folga==null?'<b style="color:var(--bad)">sem folga</b>':'folga '+SEM[p.folga]}`:'Diarista'}${p.ativo?'':' · inativo'}</td><td>${nestaSem(p.id)} ${nestaSem(p.id)===1?'dia':'dias'} na semana</td><td>${conta(p.id)} em 28 dias</td><td>${p.user_id?'✓ recebe no app':'só WhatsApp'}</td><td><button data-x="editar" data-id="${esc(p.id)}">Editar</button></td></tr>`).join('')||'<tr><td colspan="8">Nenhum funcionário cadastrado.</td></tr>'}</tbody></table></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Chamado de</th><th>Função</th><th>Tipo</th><th>Nesta semana</th><th>28 dias</th><th>App</th><th></th></tr></thead><tbody>${sel.map(p=>`<tr${p.ativo?'':' style="opacity:.55"'}><td><b>${esc(p.nome)}</b></td><td>${esc(p.apelido||'—')}</td><td>${esc(FUNC[p.funcao])}</td><td>${p.fixo?`Fixo · ${p.entrada?h5(p.entrada)+' às '+h5(p.saida):'<b style="color:var(--bad)">sem horário</b>'} · ${p.folga==null?'<b style="color:var(--bad)">sem folga</b>':'folga '+SEM[p.folga]}`:'Diarista'+(podeNo(p,0)&&podeNo(p,1)?'':' · '+TURNO[p.turno].toLowerCase())}${p.ativo?'':' · inativo'}</td><td>${nestaSem(p.id)} ${nestaSem(p.id)===1?'dia':'dias'} na semana</td><td>${conta(p.id)} em 28 dias</td><td>${p.user_id?'✓ recebe no app':'só WhatsApp'}</td><td><button data-x="editar" data-id="${esc(p.id)}">Editar</button></td></tr>`).join('')||'<tr><td colspan="8">Nenhum funcionário cadastrado.</td></tr>'}</tbody></table></div>
       <details class="card" style="margin:16px 0"><summary><b>Turnos e quantas pessoas por função</b></summary>
         <p class="small muted">Os fixos entram todos os dias, no horário deles, além destas vagas. O horário e a folga ficam em Funcionários, no botão Editar.</p>
         <div class="vg small muted"><span></span><span>Manhã</span><span>Noite</span></div>
@@ -215,10 +217,11 @@ function cria(c){
     const op=P.filter(p=>p.ativo&&!oc.has(p.id)).sort((a,b)=>n(a.id)-n(b.id)||a.nome.localeCompare(b.nome));
     if(!op.length){toast('Todos já estão neste dia');return}
     dialogo(`<h3 style="font-size:20px">${quando(d)}, ${curto(d)}</h3>
-      <label class="small muted">Quem<select id="xP">${op.map(p=>`<option value="${esc(p.id)}">${esc(cham(p))} · ${esc(FUNC[p.funcao])} · ${p.fixo?'fixo':n(p.id)+' em 28 dias'}</option>`).join('')}</select></label>
+      <label class="small muted">Quem<select id="xP">${op.map(p=>`<option value="${esc(p.id)}">${esc(cham(p))} · ${esc(FUNC[p.funcao])} · ${p.fixo?'fixo':n(p.id)+' em 28 dias'}${podeNo(p,0)&&podeNo(p,1)?'':' · '+TURNO[p.turno].toLowerCase()}</option>`).join('')}</select></label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${cfg.turnos.map((t,i)=>`<button type="button" data-tt="${i}">${t[0]} às ${t[1]}</button>`).join('')}</div>
       ${horas(...cfg.turnos[0])}${pe('Colocar')}`,async()=>{
-      const h=lidas();if(!h)return;const f=$('#xP').value;
+      const h=lidas();if(!h)return;const f=$('#xP').value,q=pessoa(f),noite=min(h.inicio)>=min(cfg.turnos[1][0]);
+      if(!podeNo(q,noite?1:0)&&!confirm(`${cham(q)} trabalha ${TURNO[q.turno].toLowerCase()}. Colocar mesmo assim?`))return;
       const {error}=await sb.from('escala').upsert({dia:d,funcionario:f,...h,situacao:'rascunho',resposta:null,respondido_em:null,convocado_em:null,whats_em:null,aviso:null},{onConflict:'dia,funcionario'});
       salvou(error);abre();
     });
@@ -231,6 +234,7 @@ function cria(c){
       <label class="small muted">Como é chamado(a)<input id="pA" maxlength="30" value="${esc(p?p.apelido:'')}"></label>
       <label class="small muted">Função<select id="pF">${Object.entries(FUNC).map(([k,n])=>`<option value="${k}" ${p&&p.funcao===k?'selected':''}>${n}</option>`).join('')}</select></label>
       <label class="small muted">Tipo<select id="pT"><option value="0">Diarista (entra no rodízio)</option><option value="1" ${p&&p.fixo?'selected':''}>Fixo (não entra no rodízio)</option></select></label>
+      <label class="small muted">Turno<select id="pH">${Object.entries(TURNO).map(([k,n])=>`<option value="${k}" ${p&&p.turno===k?'selected':''}>${n}</option>`).join('')}</select></label>
       <div id="pX" ${p&&p.fixo?'':'class="hidden"'}><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="small muted">Entrada<input type="time" id="pE" value="${p&&p.entrada?h5(p.entrada):''}"></label><label class="small muted">Saída<input type="time" id="pD" value="${p&&p.saida?h5(p.saida):''}"></label></div>
       <label class="small muted">Folga da semana<select id="pG"><option value="">Ainda não definida</option>${SEM.map((n,i)=>`<option value="${i}" ${p&&p.folga===i?'selected':''}>${n}</option>`).join('')}</select></label></div>
       <label class="small muted">Acesso no app de pedidos<select id="pU"><option value="">Não usa o app (avisar no WhatsApp)</option>${EQ.filter(e=>!usados.has(e.user_id)).map(e=>`<option value="${esc(e.user_id)}" ${p&&p.user_id===e.user_id?'selected':''}>${esc(e.nome)}</option>`).join('')}</select></label>
@@ -238,7 +242,7 @@ function cria(c){
       const nome=$('#pN').value.trim();if(!nome){toast('Escreva o nome');return}
       const fixo=$('#pT').value==='1',en=fixo&&$('#pE').value||null,sa=fixo&&$('#pD').value||null;
       if(!en!==!sa||(en&&min(sa)<=min(en))){toast('Confira a entrada e a saída');return}
-      const v={entrada:en,saida:sa,folga:fixo&&$('#pG').value!==''?+$('#pG').value:null,nome,apelido:$('#pA').value.trim(),funcao:$('#pF').value,fixo,user_id:$('#pU').value||null,ativo:p?$('#pS').value==='1':true};
+      const v={turno:$('#pH').value,entrada:en,saida:sa,folga:fixo&&$('#pG').value!==''?+$('#pG').value:null,nome,apelido:$('#pA').value.trim(),funcao:$('#pF').value,fixo,user_id:$('#pU').value||null,ativo:p?$('#pS').value==='1':true};
       const {error}=p?await sb.from('funcionarios').update(v).eq('id',p.id):await sb.from('funcionarios').insert(v);
       salvou(error);abre();
     });
