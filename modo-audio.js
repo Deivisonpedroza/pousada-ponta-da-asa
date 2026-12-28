@@ -2,7 +2,8 @@
    Só é carregado para quem tem o modo ligado na tela Equipe. Sem este arquivo, o app mostra o painel normal. */
 (function(){
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const CSS=`
+const CSS=`#ma>button{margin-bottom:22px}
+
 body.ma #nav,body.ma #v-painel{display:none!important}
 #ma{max-width:560px;margin:0 auto;padding-bottom:40px}
 #ma button,#maEntrar button{width:100%;border-radius:22px;font-family:Sora,sans-serif;font-weight:700;font-size:22px;min-height:84px;display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px}
@@ -95,7 +96,7 @@ function cria(c){
   if(!document.getElementById('maCss')){const s=document.createElement('style');s.id='maCss';s.textContent=CSS;document.head.appendChild(s)}
   document.body.classList.add('ma');
   const el=document.createElement('div');el.id='ma';document.querySelector('main').appendChild(el);
-  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[];const vistos=new Set();
+  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],teste='',trava=null,pedindo=false;const vistos=new Set();
 
   const recado=o=>o.obs.startsWith(c.NO_REST)?o.obs.slice(c.NO_REST.length).replace(/^\. /,''):o.obs;
   const rest=o=>c.noRest(o.tipo,o.setor);
@@ -147,6 +148,7 @@ function cria(c){
   const textoConvoca=r=>{const q=c.escala().fala(r);return r.situacao==='cancelado'?`Trabalho cancelado. Não precisa vir ${q}.`:r.resposta==='sim'?(c.escala().fixo()?`Seu horário de trabalho: ${q}.`:`Você confirmou. Trabalho ${q}.`):r.resposta==='nao'?`Você avisou que não pode vir ${q}.`:`Você está chamado para trabalhar ${q}.`+(c.escala().comecou(r)?'':' Se você vem, toque no verde. Se não pode, toque no vermelho.')};
   const convocacoes=()=>c.escala&&c.escala()?c.escala().minhas():[];
   function render(){
+    acorda();
     const ativo=c.visivel();el.classList.toggle('hidden',!ativo);
     if(!ativo){if(falando){falando=null;cala()}return}
     confere();
@@ -156,17 +158,27 @@ function cria(c){
     if(!sint)h+='<div class="faixa"><span class="f">🔇</span>Este navegador não lê em voz alta</div>';
     if(semNet)h+='<div class="faixa"><span class="f">📵</span>Sem internet</div>';
     if(me.em_servico===false)h+='<div class="faixa"><span class="f">🌙</span>Folga</div>';
+    const som=c.somLigado();
+    if(!som)h+=g('som','🔇','Ligar o som','vou');
     if(c.podeInstalar())h+=g('instalar','📲','Instalar','vou');
     if(!c.avisosLigados())h+=g('avisos','🔔','Ligar avisos','vou');
     const cv=convocacoes(),ab=cv.filter(r=>r.situacao==='convocado'&&!r.resposta);
     h+=novos.map(cartao).join('')+ab.map(convoca).join('')+meus.map(cartao).join('');
     if(!novos.length&&!meus.length&&!semNet)h+=`<div class="vazio"><div class="f" aria-hidden="true">😎👍</div><b>Nenhum pedido agora</b></div>${g('nada','🔊','Ouvir','ouvir')}`;
     h+=cv.filter(r=>!ab.includes(r)).slice(0,cv.length&&c.escala().fixo()?1:3).map(convoca).join('');
+    if(som&&c.avisosLigados())h+=teste==='pergunta'?`<div class="cx"><div class="lugar"><span class="f" aria-hidden="true">🔔❓</span></div><div class="nome">Tocou?</div><div class="dois">${g('tocou','👍','Sim','fim')}${g('naoTocou','👎','Não','nao')}</div></div>`:g('teste','🔔','Testar aviso','ouvir');
     if(h!==html){
       html=h;el.innerHTML=h;
       el.querySelectorAll('img[data-f]').forEach(i=>i.addEventListener('error',()=>{const s=document.createElement('span');s.className='f';s.textContent=i.dataset.f;i.replaceWith(s)}));
     }
   }
+  // com a tela apagada a página não consegue tocar nem falar, então ela fica acesa enquanto o som está ligado
+  async function acorda(){
+    if(document.hidden||!c.visivel()||c.me().em_servico===false||!c.somLigado()){solta();return}
+    if(trava||pedindo||!navigator.wakeLock)return;
+    pedindo=true;try{trava=await navigator.wakeLock.request('screen');trava.addEventListener('release',()=>{trava=null})}catch(_){trava=null}finally{pedindo=false}
+  }
+  const solta=()=>{if(trava)trava.release().catch(()=>{})};
   function fala(t,id){falando=id||null;render();diz(t,()=>{if(falando===(id||null)){falando=null;render()}})}
   // o navegador só deixa falar sozinho depois do primeiro toque na tela; antes disso, o botão Ouvir resolve
   function confere(){
@@ -184,7 +196,18 @@ function cria(c){
   el.addEventListener('click',async e=>{
     const b=e.target.closest('button[data-m]');if(!b)return;
     c.ligaSom();
+    setTimeout(render,300);// o navegador libera o som logo depois do toque
     const m=b.dataset.m,id=b.dataset.id,o=id&&c.pedidos()[id];
+    if(m==='som'){setTimeout(c.toca,150);setTimeout(()=>{const n=lista().novos.length;diz(!c.somLigado()?'O som não ligou. Toque de novo.':'Som ligado. '+(n?n>1?`Tem ${n} pedidos esperando.`:'Tem 1 pedido esperando.':'Deixe esta tela aberta. Quando chegar um pedido, eu aviso.'))},700);return}
+    if(m==='teste'){
+      if(teste)return;teste='tocando';diz('Escute o aviso.');
+      const espera=ms=>new Promise(r=>setTimeout(r,ms));
+      try{await espera(2000);await c.testaAviso();await espera(3500);teste='pergunta';fala('O celular tocou? Se tocou, toque no verde. Se não tocou, toque no vermelho.')}
+      catch(_){teste='';fala('Os avisos estão desligados neste celular. Mostre o celular ao administrador.')}
+      return;
+    }
+    if(m==='tocou'){teste='';fala('Muito bem. O aviso está funcionando.');return}
+    if(m==='naoTocou'){teste='';fala('O som dos avisos está desligado no celular. Mostre o celular ao administrador.');return}
     if(m==='nada'){diz('Nenhum pedido agora.');return}
     if(m==='avisos'){diz('Se o celular perguntar, toque em permitir.');c.ligaAvisos();setTimeout(render,3000);return}
     if(m==='instalar'){c.instala();return}
@@ -214,13 +237,13 @@ function cria(c){
     }catch(_){confirma=null;fala('Não salvou. Tente de novo.')}
     finally{ocupado=false}
   });
-  const volta=()=>{if(!document.hidden)c.recarrega();else{falando=null;cala()}};
+  const volta=()=>{if(!document.hidden){c.recarrega();render()}else{falando=null;cala()}};
   document.addEventListener('visibilitychange',volta);
   return {
     render,atualiza(){semNet=false;render()},
     semInternet(){if(!semNet){semNet=true;render();diz('Sem internet. Os pedidos podem estar atrasados.')}},
     aviso(t){diz(t)},
-    desliga(){cala();document.removeEventListener('visibilitychange',volta);document.body.classList.remove('ma');el.remove()},
+    desliga(){cala();solta();document.removeEventListener('visibilitychange',volta);document.body.classList.remove('ma');el.remove()},
   };
 }
 

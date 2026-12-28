@@ -74,7 +74,7 @@ const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 /* ---------- modo áudio ---------- */
 // Tela alternativa do painel, ligada por pessoa na tela Equipe. Se o arquivo não carregar, fica o painel normal.
 let MA=null,maLoad=null;
-const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20261228a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
+const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20261228b';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
 const fotoDe=n=>{for(const c of CARDAPIO)for(const it of c.i)if(it[0]===n&&it[2])return CARD_IMG+it[2];return ''};
 async function modoAudio(){
   const on=!!(me&&me.aprovado&&me.papel==='equipe'&&me.modo_audio);
@@ -83,7 +83,7 @@ async function modoAudio(){
   if(MA)return;
   try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
     escala:()=>ESC,
-    avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
+    avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),somLigado:()=>!!audio&&audio.state==='running',toca:beep,testaAviso,podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
 function modoAudioEntrar(v){
   const precisa=(v==='login'||v==='espera')&&ls.get('pda_modo_audio','')==='1';
@@ -149,6 +149,7 @@ async function ensureStaff(){
   if(!data||!data.aprovado){me=data||null;return 'espera'}
   me=data;$('#staffName').textContent=me.nome;
   await modoAudio();
+  somAuto();
   await loadOrders();subscribe();escala();
   return null;
 }
@@ -464,9 +465,25 @@ function renderSetores(){
   $('#setores').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filt=b.dataset.s;ls.set('pda_setor',filt);renderPanel()}));
 }
 let audio=null;
-function ligaSom(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}}
-$('#soundBtn').addEventListener('click',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep();$('#soundBtn').textContent='Som ativado';}catch(e){toast('Som indisponível neste navegador')}});
-function beep(){if(!audio)return;const t=audio.currentTime;[0,.18,.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.15);o.connect(g).connect(audio.destination);o.start(t+d);o.stop(t+d+.16)})}
+// mesmo formato do aviso de pedido em sw.js, para testar o som que o celular usa de verdade
+async function testaAviso(){
+  const reg=await navigator.serviceWorker.getRegistration();
+  if(!reg||Notification.permission!=='granted')throw new Error('avisos desligados');
+  await reg.showNotification('Teste de aviso',{body:'É assim que cada pedido novo vai tocar.',tag:'teste',renotify:true,requireInteraction:true,vibrate:[300,120,300,120,300],icon:'icon-192.png',badge:'icon-192.png',data:{url:'./#painel'}});
+  setTimeout(()=>reg.getNotifications({tag:'teste'}).then(l=>l.forEach(n=>n.close())).catch(()=>{}),20000);
+}
+function ligaSom(){try{
+  if(!audio){audio=new (window.AudioContext||window.webkitAudioContext)();audio.onstatechange=mostraSom}
+  if(audio.state!=='running')audio.resume().catch(()=>{});
+  mostraSom();
+}catch(e){}}
+function mostraSom(){const on=audio&&audio.state==='running';$('#soundBtn').textContent=on?'Som ligado ✓ · testar':'🔇 Toque para ligar o som';if(MA)MA.render()}
+// som ligado por padrão para a equipe: tenta ao abrir e, se o navegador exigir um toque, liga no primeiro toque em qualquer lugar
+const somAuto=()=>{if(me&&me.aprovado&&!(audio&&audio.state==='running'))ligaSom()};
+document.addEventListener('click',somAuto,true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)somAuto()});
+$('#soundBtn').addEventListener('click',()=>{ligaSom();if(!audio){toast('Som indisponível neste navegador');return}setTimeout(beep,150)});
+function beep(){if(!audio||audio.state!=='running')return;const t=audio.currentTime;[0,.18,.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.15);o.connect(g).connect(audio.destination);o.start(t+d);o.stop(t+d+.16)})}
 let seen=null;
 const inFilt=o=>filt==='todos'?OPS.includes(o.setor):o.setor===filt;
 // o som toca para pedido de qualquer setor: o botão de setor filtra só o que aparece na tela
