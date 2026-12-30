@@ -138,7 +138,7 @@ async function route(){
   $('#mode').textContent=v==='hospede'?'Pedido pelo celular':(me&&me.aprovado?'Equipe: '+me.nome:'');
   if(v==='hospede')renderGuest();
   if(v==='painel'){renderPanel();pushState().then(()=>MA&&MA.render());pushSync()}
-  if(v==='relatorio')renderReport();
+  if(v==='relatorio'){loadReport();renderReport()}
   if(v==='qrcodes')renderQR();
   if(v==='chales')loadChales();
   if(v==='equipe')loadEquipe();
@@ -200,7 +200,7 @@ async function loadOrders(){
     const o=await sb.from('ouvidoria').select('*').gte('criado_em',new Date(startToday()-30*864e5).toISOString()).order('criado_em',{ascending:false}).limit(500);
     (o.data||[]).forEach(r=>n[r.id]=fromDb(r,true));
   }
-  ORD=n;refresh();
+  ORD=n;refresh();if(curView==='relatorio')loadReport();
 }
 let chan=null;
 function subscribe(){
@@ -565,18 +565,69 @@ async function act(a,id){
 /* ---------- report ---------- */
 function bars(el,rows,fmt){const mx=Math.max(1,...rows.map(r=>r[1]));el.innerHTML=rows.length?rows.map(r=>`<div class="row"><span>${esc(r[0])}</span><span class="tr"><span class="fl" style="display:block;width:${(r[1]/mx*100).toFixed(1)}%"></span></span><span>${esc(fmt(r))}</span></div>`).join(''):'<p class="muted small">Sem dados ainda.</p>'}
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+// Período do relatório. "Hoje" usa o que o painel já tem; os outros buscam no banco, porque o painel só guarda 7 dias.
+const REP_INI=Date.UTC(2026,11,1)+FUSO_MS;// primeiro mês com uso real (começou em 27/12/2026)
+let rep={per:'hoje',mes:0,rows:{},chave:'',estado:'ok',ver:30};
+const mesDe=(t,n)=>{const d=new Date(t-FUSO_MS);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+n,1)+FUSO_MS};
+const dataBr=(t,o)=>new Date(t).toLocaleDateString('pt-BR',{timeZone:FUSO,...o});
+function repFaixa(){
+  const h=startToday(),am=h+864e5;
+  if(rep.per==='ontem')return {de:h-864e5,ate:h,nome:'Ontem'};
+  if(rep.per==='7dias')return {de:h-6*864e5,ate:am,nome:'Últimos 7 dias'};
+  if(rep.per==='mes'){const de=mesDe(agora(),rep.mes);return {de,ate:mesDe(agora(),rep.mes+1),nome:dataBr(de,{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase())}}
+  return {de:h,ate:am,nome:'Hoje'};
+}
+async function loadReport(){
+  if(rep.per==='hoje')return;
+  const f=repFaixa(),chave=f.de+'-'+f.ate;
+  if(rep.chave!==chave){rep.chave=chave;rep.rows={};rep.estado='carregando'}
+  const n={};let erro=null;
+  for(let i=0;;i+=1000){// o banco entrega no máximo 1000 linhas por vez
+    let r;try{r=await sb.from('pedidos').select('*').gte('criado_em',new Date(f.de).toISOString()).lt('criado_em',new Date(f.ate).toISOString()).order('criado_em').order('id').range(i,i+999)}catch(e){r={error:e}}
+    if(rep.chave!==chave)return;// a pessoa já trocou de período
+    if(r.error){erro=r.error;break}
+    r.data.forEach(x=>n[x.id]=fromDb(x,false));
+    if(r.data.length<1000)break;
+  }
+  if(!erro){rep.rows=n;rep.estado='ok'}else if(rep.estado!=='ok')rep.estado='erro';
+  if(curView==='relatorio')renderReport();
+}
+function repMuda(per,mes){rep.per=per;rep.mes=mes||0;rep.ver=30;loadReport();renderReport()}
+$('#repPer').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)repMuda(b.dataset.p)});
+$('#repAnt').addEventListener('click',()=>repMuda('mes',rep.mes-1));
+$('#repProx').addEventListener('click',()=>repMuda('mes',rep.mes+1));
+$('#repMais').addEventListener('click',()=>{rep.ver+=100;renderReport()});
+$('#repDeNovo').addEventListener('click',()=>{rep.chave='';loadReport();renderReport()});
+const SITUACAO={novo:'Esperando',aceito:'Em atendimento',pronto:'Pronto para servir',entregue:'Entregue',cancelado:'Cancelado'};
 function renderReport(){
-  const t0=startToday();const all=Object.values(ORD).filter(o=>o.criadoEm>=t0&&o.status!=='cancelado'&&OPS.includes(o.setor));
+  const hoje=rep.per==='hoje',f=repFaixa();
+  document.querySelectorAll('#repPer [data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===rep.per));
+  $('#repMes').classList.toggle('hidden',rep.per!=='mes');
+  if(rep.per==='mes'){$('#repMesNome').textContent=f.nome;$('#repAnt').disabled=f.de<=REP_INI;$('#repProx').disabled=rep.mes>=0}
+  const pronto=hoje||(rep.estado==='ok'&&rep.chave===f.de+'-'+f.ate);
+  $('#repCorpo').classList.toggle('hidden',!pronto);$('#repErro').classList.toggle('hidden',pronto||rep.estado!=='erro');
+  if(!pronto){$('#repTitle').textContent=rep.estado==='erro'?f.nome:'Carregando…';if(rep.estado!=='erro'&&rep.chave!==f.de+'-'+f.ate)loadReport();return}
+  $('#repInicio').classList.toggle('hidden',f.de>REP_INI+26*864e5||f.ate<=REP_INI);
+  // o painel recebe as mudanças na hora, então vale mais que a última busca
+  const tudo=Object.values(hoje?ORD:{...rep.rows,...ORD}).filter(o=>o.criadoEm>=f.de&&o.criadoEm<f.ate&&OPS.includes(o.setor));
+  const all=tudo.filter(o=>o.status!=='cancelado'),canc=tudo.length-all.length;
   const done=all.filter(o=>o.entregueEm);const acc=all.filter(o=>o.aceitoEm);
   const tAcc=avg(acc.map(o=>o.aceitoEm-o.criadoEm)),tDone=avg(done.map(o=>o.entregueEm-o.criadoEm));
   const in10=done.length?Math.round(done.filter(o=>o.entregueEm-o.criadoEm<=600000).length/done.length*100):null;
-  const late=all.filter(o=>!o.entregueEm&&agora()-o.criadoEm>600000).length;
+  const late=hoje?all.filter(o=>!o.entregueEm&&agora()-o.criadoEm>600000).length:0;
   const ouv=Object.values(ORD).filter(o=>o.setor==='administracao'&&o.status==='novo').length;
-  $('#repTitle').textContent=all.length?(tDone!=null?`Hoje: ${all.length} pedidos, entregues em ${mins(tDone)} em média`:`Hoje: ${all.length} pedidos, nenhum entregue ainda`):'Nenhum pedido hoje ainda';
-  const k=[['Pedidos hoje',all.length],['Até alguém aceitar',mins(tAcc)],['Até entregar',mins(tDone)],['Entregues em até 10 min',in10==null?'—':in10+'%']];
+  const np=all.length+(all.length===1?' pedido':' pedidos');
+  $('#repTitle').textContent=all.length?(tDone!=null?`${f.nome}: ${np}, tempo médio de entrega ${mins(tDone)}`:`${f.nome}: ${np}, nenhum entregue ainda`):(hoje?'Nenhum pedido hoje ainda':`${f.nome}: nenhum pedido`);
+  const k=[[hoje?'Pedidos hoje':'Pedidos no período',all.length],['Até alguém aceitar',mins(tAcc)],['Até entregar',mins(tDone)],['Entregues em até 10 min',in10==null?'—':in10+'%']];
   $('#kpis').innerHTML=k.map(x=>`<div class="card kpi"><span class="small muted">${x[0]}</span><b>${x[1]}</b></div>`).join('')
     +(late?`<div class="card kpi" style="grid-column:1/-1;border-color:var(--bad)"><span class="small" style="color:var(--bad)">Atrasados agora (mais de 10 min sem entrega)</span><b style="color:var(--bad)">${late}</b></div>`:'')
-    +(me&&me.papel==='admin'&&ouv?`<div class="card kpi" style="grid-column:1/-1"><span class="small muted">Ouvidoria aberta</span><b>${ouv}</b></div>`:'');
+    +(hoje&&me&&me.papel==='admin'&&ouv?`<div class="card kpi" style="grid-column:1/-1"><span class="small muted">Ouvidoria aberta</span><b>${ouv}</b></div>`:'');
+  const umDia=f.ate-f.de<=864e5;
+  $('#repDias').classList.toggle('hidden',umDia);
+  if(!umDia){
+    const dd={};all.forEach(o=>{const d=Math.floor((o.criadoEm-FUSO_MS)/864e5);(dd[d]=dd[d]||[]).push(o)});
+    bars($('#byDia'),Object.entries(dd).sort((a,b)=>b[0]-a[0]).map(([d,v])=>[dataBr(d*864e5+FUSO_MS,{weekday:'short',day:'2-digit',month:'2-digit'}),v.length]),r=>r[1]);
+  }
   const st={};done.forEach(o=>{(st[o.atendente||'Sem nome']=st[o.atendente||'Sem nome']||[]).push(o.entregueEm-o.criadoEm)});
   bars($('#byStaff'),Object.entries(st).map(([k,v])=>[k,avg(v),v.length]).sort((a,b)=>a[1]-b[1]),r=>mins(r[1])+' · '+r[2]);
   const se={};all.forEach(o=>se[SETORES[o.setor]]=(se[SETORES[o.setor]]||0)+1);
@@ -585,6 +636,10 @@ function renderReport(){
   bars($('#byLoc'),Object.entries(lc).sort((a,b)=>b[1]-a[1]).slice(0,8),r=>r[1]);
   const it={};all.forEach(o=>o.itens.forEach(i=>it[i.n]=(it[i.n]||0)+(+i.q||1)));
   bars($('#byItem'),Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,8),r=>r[1]);
+  const li=tudo.sort((a,b)=>b.criadoEm-a.criadoEm);
+  $('#repLista').innerHTML=li.slice(0,rep.ver).map(o=>`<div class="at"><div><b>${esc(o.localNome)}</b> <span class="small muted">${umDia?'':dataBr(o.criadoEm,{day:'2-digit',month:'2-digit'})+' às '}${hhmm(o.criadoEm)}</span><div class="small">${esc(o.itens.map(i=>(i.q>1?i.q+'x ':'')+i.n).join(', '))}</div></div><div class="small at-d">${o.status==='entregue'&&o.entregueEm?'<b>'+mins(o.entregueEm-o.criadoEm)+'</b>':esc(SITUACAO[o.status]||o.status)}${o.atendente?`<br><span class="muted">${esc(o.atendente)}</span>`:''}</div></div>`).join('')||'<p class="muted small">Sem dados ainda.</p>';
+  $('#repListaTit').textContent=`Todos os atendimentos (${all.length}${canc?` e ${canc} cancelado${canc>1?'s':''}`:''})`;
+  $('#repMais').classList.toggle('hidden',li.length<=rep.ver);
 }
 
 /* ---------- QR ---------- */
