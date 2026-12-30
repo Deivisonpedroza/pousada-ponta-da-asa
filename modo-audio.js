@@ -32,6 +32,7 @@ body.ma #nav,body.ma #v-painel{display:none!important}
 #ma .vazio{text-align:center;padding:34px 10px}#ma .vazio .f{font-size:110px;line-height:1.2}
 #ma .faixa{border-radius:22px;padding:12px;text-align:center;font-size:18px;font-weight:700;background:var(--card);border:3px solid #a15c00;margin-bottom:14px}
 #ma .faixa .f{font-size:54px;line-height:1.2;display:block}
+#ma .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#ma .gr button{flex-direction:column;gap:2px;font-size:13px;line-height:1.15;min-height:104px;padding:8px 2px;margin:0;overflow-wrap:anywhere}#ma .gr .n{font-size:38px;line-height:1}
 #maEntrar{max-width:440px;margin:16px auto;text-align:center}
 #maEntrar .tentar{background:#007c96;color:#fff;border-color:#007c96}
 @media(prefers-reduced-motion:reduce){#ma .falando,#ma .cx.tarde{animation:none}}`;
@@ -98,7 +99,7 @@ function cria(c){
   if(!document.getElementById('maCss')){const s=document.createElement('style');s.id='maCss';s.textContent=CSS;document.head.appendChild(s)}
   document.body.classList.add('ma');
   const el=document.createElement('div');el.id='ma';document.querySelector('main').appendChild(el);
-  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],espProb=[],teste='',trava=null,pedindo=false;const vistos=new Set();
+  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],espProb=[],reg=null,teste='',trava=null,pedindo=false;const vistos=new Set();
 
   const recado=o=>o.obs.startsWith(c.NO_REST)?o.obs.slice(c.NO_REST.length).replace(/^\. /,''):o.obs;
   const rest=o=>c.noRest(o.tipo,o.setor);
@@ -156,6 +157,47 @@ function cria(c){
       <div class="nome">${esc(p.local_nome)}</div><div class="oque"><div class="it"><span class="f" aria-hidden="true">${f}</span>${esc(p.tipo)}</div>${ft?`<div class="it" style="width:200px"><img alt="" src="${esc(ft)}" data-f="${f}" style="width:200px;height:150px"></div>`:''}</div>
       ${b('ouvir'+(falando===k?' falando':''),'pbOuvir',falando===k?'⏹️':'🔊',falando===k?'Parar':'Ouvir')}${confirma===k?`<div class="dois">${b('fim','pbSim','✅','Sim')}${b('nao','pbNao','✕','Não')}</div>`:meu?b('fim','pbFim','✅','Terminei'):b('vou','pbVou','👍','Vou resolver')}</div>`;
   }
+  /* registrar problema em passos: lugar, tipo, urgência, foto e confirmação. Cada passo é falado. */
+  const PASSO={lugar:'Onde é o problema? Toque no número do chalé ou na figura do lugar.',tipo:'O que é o problema?',urg:'É urgente? Se é urgente, toque no vermelho. Se pode esperar, toque no azul.',foto:'Tire uma foto do problema. Toque no botão azul.'};
+  const resumoReg=()=>`${limpa(c.problemas().nomeDe(reg.local))}. ${limpa(reg.tipo)}. ${reg.urgente?'Urgente.':'Pode esperar.'} Se está certo, toque no verde. Se está errado, toque no vermelho.`;
+  const falaReg=()=>fala(reg.passo==='fim'?resumoReg():PASSO[reg.passo],'reg');
+  function telaReg(){
+    const P=c.problemas(),b=(cl,a,f,t,v)=>`<button class="${cl}" data-m="${a}" data-v="${esc(v||'')}">${f?`<span class="${/^\d/.test(f)?'n':'f'}" aria-hidden="true">${f}</span>`:''}${esc(t)}</button>`;
+    let h='<div class="cx" style="--cor:#5c5c5c"><div class="lugar"><span class="f" aria-hidden="true">🛠️➕</span></div>'+b('ouvir','rgOuvir','🔊','Ouvir');
+    if(reg.passo==='lugar')h+=`<div class="rel" aria-hidden="true">🏠</div><div class="gr">${P.chales.map(l=>b('','rgLugar',l.id.split('-')[1],l.nome.split('· ')[1]||'',l.id)).join('')}</div><div class="rel" aria-hidden="true">🌳</div><div class="gr">${P.areas.map(([id,n])=>b('','rgLugar',FIGAREA[id]||lugar(id).f,n,id)).join('')}</div>`;
+    if(reg.passo==='tipo')h+=`<div class="gr" style="margin-top:12px">${P.tipos.map(t=>b('','rgTipo',FIGPROB[t]||'🔧',t,t)).join('')}</div>`;
+    if(reg.passo==='urg')h+=b('nao','rgUrg','🚨','Urgente','1')+b('vou','rgUrg','🕒','Pode esperar','');
+    if(reg.passo==='foto')h+=b('vou','rgFoto','📷','Tirar foto')+(reg.tipo==='Outro'?'':b('','rgSemFoto','➡️','Sem foto'));
+    if(reg.passo==='fim')h+=`<div class="nome">${esc(P.nomeDe(reg.local))}</div><div class="oque"><div class="it"><span class="f" aria-hidden="true">${FIGPROB[reg.tipo]||'🔧'}</span>${esc(reg.tipo)}</div>${reg.previa?`<div class="it" style="width:200px"><img alt="" src="${reg.previa}" data-f="📷" style="width:200px;height:150px"></div>`:''}</div><div class="rel" aria-hidden="true">${reg.urgente?'🚨':'🕒'}</div><div class="dois">${b('fim','rgSim','✅','Certo')}${b('nao','rgErro','✕','Errado')}</div>`;
+    return h+b('','rgSai','🔙','Voltar')+'</div>';
+  }
+  const fechaReg=()=>{if(reg&&reg.previa)URL.revokeObjectURL(reg.previa);reg=null};
+  const arq=document.createElement('input');arq.type='file';arq.accept='image/*';arq.setAttribute('capture','environment');arq.style.display='none';document.body.appendChild(arq);
+  arq.addEventListener('change',async()=>{
+    const a=arq.files[0],r=reg;if(!a||!r)return;
+    try{const b=await c.problemas().reduz(a);if(reg!==r)return;r.blob=b;r.previa=URL.createObjectURL(b);r.passo='fim';falaReg()}
+    catch(_){fala('A foto não deu certo. Tente de novo.')}
+  });
+  async function cliqueReg(m,v){
+    if(m==='rgNovo'){reg={passo:'lugar',local:'',tipo:'',urgente:false,blob:null,previa:'',nomeFoto:''};window.scrollTo(0,0);falaReg();return}
+    if(!reg||ocupado)return;
+    if(m==='rgOuvir'){if(falando==='reg'){falando=null;cala();render()}else falaReg();return}
+    if(m==='rgSai'){fechaReg();fala('Tudo bem. Nada foi registrado.');return}
+    if(m==='rgFoto'){cala();arq.value='';arq.click();return}
+    if(m==='rgErro'){fechaReg();await cliqueReg('rgNovo');return}
+    if(m==='rgSim'){
+      ocupado=true;fala('Enviando.');const r=reg;
+      try{await c.problemas().registra(r,c.problemas().nomeDe(r.local));fechaReg();fala('Pronto. O problema foi registrado.')}
+      catch(_){fala('Não salvou. Toque no verde para tentar de novo.')}finally{ocupado=false}
+      return;
+    }
+    let dito='';
+    if(m==='rgLugar'){reg.local=v;reg.passo='tipo';dito=limpa(c.problemas().nomeDe(v))}
+    if(m==='rgTipo'){reg.tipo=v;reg.passo='urg';dito=limpa(v)}
+    if(m==='rgUrg'){reg.urgente=!!v;reg.passo='foto'}
+    if(m==='rgSemFoto')reg.passo='fim';
+    window.scrollTo(0,0);if(dito)fala(dito+'. '+PASSO[reg.passo],'reg');else falaReg();
+  }
   const textoProblema=p=>`${p.urgente?'Problema urgente.':'Problema para resolver.'} ${limpa(p.local_nome)}. ${limpa(p.tipo)}. ${p.descricao?limpa(p.descricao)+'.':''} Quem avisou: ${p.autor_nome}. ${p.status==='andamento'?'Quando terminar, toque no botão verde.':'Para resolver, toque no botão azul.'}`;
   const textoConvoca=r=>{const q=c.escala().fala(r);return r.situacao==='cancelado'?`Trabalho cancelado. Não precisa vir ${q}.`:r.resposta==='sim'?(c.escala().fixo()?`Seu horário de trabalho: ${q}.`:`Você confirmou. Trabalho ${q}.`):r.resposta==='nao'?`Você avisou que não pode vir ${q}.`:`Você está chamado para trabalhar ${q}.`+(c.escala().comecou(r)?'':' Se você vem, toque no verde. Se não pode, toque no vermelho.')};
   const convocacoes=()=>c.escala&&c.escala()?c.escala().minhas():[];
@@ -167,6 +209,8 @@ function cria(c){
     const {novos,meus}=lista(),me=c.me();
     const g=(m,f,t,cl)=>`<button class="${cl}" data-m="${m}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
     let h='';
+    if(reg&&c.problemas&&c.problemas()){// pedido novo continua aparecendo embaixo
+      troca(telaReg()+novos.map(cartao).join(''));return}
     if(!sint)h+='<div class="faixa"><span class="f">🔇</span>Este navegador não lê em voz alta</div>';
     if(semNet)h+='<div class="faixa"><span class="f">📵</span>Sem internet</div>';
     if(me.em_servico===false)h+='<div class="faixa"><span class="f">🌙</span>Folga</div>';
@@ -181,6 +225,10 @@ function cria(c){
     h+=pbs.map(problema).join('');
     h+=cv.filter(r=>!ab.includes(r)).slice(0,cv.length&&c.escala().fixo()?1:3).map(convoca).join('');
     if(som&&c.avisosLigados())h+=teste==='pergunta'?`<div class="cx"><div class="lugar"><span class="f" aria-hidden="true">🔔❓</span></div><div class="nome">Tocou?</div><div class="dois">${g('tocou','👍','Sim','fim')}${g('naoTocou','👎','Não','nao')}</div></div>`:g('teste','🔔','Testar aviso','ouvir');
+    if(c.problemas&&c.problemas())h+=g('rgNovo','🛠️➕','Avisar problema','vou');
+    troca(h);
+  }
+  function troca(h){
     if(h!==html){
       html=h;el.innerHTML=h;
       el.querySelectorAll('img[data-f]').forEach(i=>i.addEventListener('error',()=>{const s=document.createElement('span');s.className='f';s.textContent=i.dataset.f;i.replaceWith(s)}));
@@ -244,6 +292,7 @@ function cria(c){
       }catch(_){fala('Não salvou. Tente de novo.')}finally{ocupado=false}
       return;
     }
+    if(m.startsWith('rg')){cliqueReg(m,b.dataset.v);return}
     if(m.startsWith('pb')){
       const p=problemas().find(x=>x.id===id),k='pb-'+id;if(!p)return;
       if(m==='pbOuvir'){if(falando===k){falando=null;cala();render()}else fala(textoProblema(p),k);return}
@@ -278,7 +327,7 @@ function cria(c){
     render,atualiza(){semNet=false;render()},
     semInternet(){if(!semNet){semNet=true;render();diz('Sem internet. Os pedidos podem estar atrasados.')}},
     aviso(t){diz(t)},
-    desliga(){cala();solta();document.removeEventListener('visibilitychange',volta);document.body.classList.remove('ma');el.remove()},
+    desliga(){cala();solta();document.removeEventListener('visibilitychange',volta);document.body.classList.remove('ma');fechaReg();arq.remove();el.remove()},
   };
 }
 

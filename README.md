@@ -15,4 +15,4 @@ Escala da equipe (`escala.js`, aba Escala): o administrador cadastra os funcion�
 
 Pagamento (dentro da Escala, só administradores): conta os dias conferidos como trabalhados, por quinzena (1 a 15 e 16 ao fim do mês), e marca o que já foi pago.
 
-Problemas (`problemas.js`, aba Problemas): a própria equipe registra o que encontra nos chalés e nas áreas da pousada, com tipo, foto e urgência, e acompanha até resolver. Fica separado dos pedidos dos hóspedes e fora dos tempos do Relatório. Urgente avisa todos de plantão; os outros avisam só os administradores (função `problema`, publicada com verify_jwt=false).
+Problemas (`problemas.js`, aba Problemas): a própria equipe registra o que encontra nos chalés e nas áreas da pousada, com tipo, foto e urgência, e acompanha até resolver. Na limpeza ou na inspeção, "Conferir chalé" mostra o que olhar e grava quem conferiu e quando. Fica separado dos pedidos dos hóspedes e fora dos tempos do Relatório. Urgente avisa todos de plantão; os outros avisam só os administradores (função `problema`, publicada com verify_jwt=false).

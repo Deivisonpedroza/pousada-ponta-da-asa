@@ -706,7 +706,7 @@ async function loadChales(){
   const cod=Object.fromEntries((ac.data||[]).filter(a=>a.tipo==='chale').map(a=>[a.local,a.codigo]));
   renderDayUse(ac,pode);loadExigencia();
   $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>hoje;
-    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}${cod[l.id]?` · Código <b>${esc(cod[l.id])}</b>`:''}`:'Sem hóspede: QR desligado'}</div>${PROB&&PROB.noLocal(l.id).length?`<a class="small" href="#problemas" style="color:var(--bad);font-weight:600">⚠ Problema aberto: ${esc(PROB.noLocal(l.id).map(p=>p.tipo).join(', '))}</a>`:''}</div>
+    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}${cod[l.id]?` · Código <b>${esc(cod[l.id])}</b>`:''}`:'Sem hóspede: QR desligado'}</div>${PROB&&PROB.noLocal(l.id).length?`<a class="small" href="#problemas" style="color:var(--bad);font-weight:600">⚠ Problema aberto: ${esc(PROB.noLocal(l.id).map(p=>p.tipo).join(', '))}</a>`:''}${PROB&&PROB.ultima(l.id)?`<div class="small muted">${esc(PROB.ultima(l.id))}</div>`:''}</div>
     <div class="acts">${!pode?'':on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
   $('#chRows').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>acaoChale(b.dataset.a,b.dataset.l,E[b.dataset.l])));
 }

@@ -7,6 +7,7 @@ create table public.problemas (
   tipo text not null check (char_length(tipo) between 1 and 30),
   descricao text not null default '' check (char_length(descricao) <= 500),
   urgente boolean not null default false,
+  origem text not null default 'avulso' check (origem in ('avulso','limpeza','inspecao')),
   foto text check (foto ~ '^[0-9a-f-]{36}\.jpg$'),
   status text not null default 'aberto' check (status in ('aberto','andamento','resolvido','cancelado')),
   solucao text not null default '' check (char_length(solucao) <= 300),
@@ -26,7 +27,7 @@ alter table public.problemas enable row level security;
 -- A equipe só escreve nestas colunas; autor, nomes e horas são carimbados pelo banco.
 revoke all on public.problemas from anon, authenticated;
 grant select on public.problemas to authenticated;
-grant insert (local, local_nome, tipo, descricao, urgente, foto) on public.problemas to authenticated;
+grant insert (local, local_nome, tipo, descricao, urgente, foto, origem) on public.problemas to authenticated;
 grant update (status, solucao) on public.problemas to authenticated;
 create policy problemas_equipe_le on public.problemas for select to authenticated using ((select public.is_staff()));
 create policy problemas_equipe_cria on public.problemas for insert to authenticated with check ((select public.is_staff()));
@@ -76,6 +77,42 @@ end $$;
 create trigger problemas_avisar after insert on public.problemas
   for each row execute function public.avisar_problema();
 revoke execute on function public.carimba_problema(), public.avisar_problema() from public, anon, authenticated;
+
+-- Conferência do chalé na limpeza ou na inspeção: quem olhou, quando e quantos problemas achou.
+create table public.conferencias (
+  id uuid primary key,
+  local text not null check (local ~ '^chale-[0-9]{1,2}$'),
+  motivo text not null check (motivo in ('limpeza','inspecao')),
+  problemas smallint not null default 0,
+  autor uuid not null default auth.uid(),
+  autor_nome text not null,
+  criado_em timestamptz not null default now()
+);
+create index conferencias_local_idx on public.conferencias (local, criado_em desc);
+alter table public.conferencias enable row level security;
+revoke all on public.conferencias from anon, authenticated;
+grant select on public.conferencias to authenticated;
+create policy conferencias_equipe_le on public.conferencias for select to authenticated using ((select public.is_staff()));
+
+-- Grava a conferência e os problemas juntos: ou entra tudo, ou nada. O id vem do app, para um reenvio não duplicar.
+create function public.registrar_conferencia(p_id uuid, p_local text, p_local_nome text, p_motivo text, p_itens jsonb) returns void
+language plpgsql security definer set search_path to '' as $$
+declare quem text;
+begin
+  select nome into quem from public.equipe where user_id = auth.uid() and aprovado;
+  if quem is null then raise exception 'sem_permissao' using errcode = 'P0001'; end if;
+  if jsonb_typeof(p_itens) is distinct from 'array' or jsonb_array_length(p_itens) > 20 then
+    raise exception 'itens_invalidos' using errcode = 'P0001';
+  end if;
+  insert into public.conferencias (id, local, motivo, problemas, autor_nome)
+    values (p_id, p_local, p_motivo, jsonb_array_length(p_itens), quem) on conflict (id) do nothing;
+  if not found then return; end if;
+  insert into public.problemas (local, local_nome, tipo, descricao, urgente, foto, origem, autor, autor_nome)
+    select p_local, p_local_nome, i->>'tipo', coalesce(i->>'descricao', ''), coalesce((i->>'urgente')::boolean, false), i->>'foto', p_motivo, auth.uid(), quem
+    from jsonb_array_elements(p_itens) i;
+end $$;
+revoke execute on function public.registrar_conferencia(uuid, text, text, text, jsonb) from public, anon;
+grant execute on function public.registrar_conferencia(uuid, text, text, text, jsonb) to authenticated;
 
 alter publication supabase_realtime add table public.problemas;
 
