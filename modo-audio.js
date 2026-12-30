@@ -44,6 +44,8 @@ const FIG={
   'governanca|Toalha de piscina':'🏊','governanca|Arrumar o quarto':'🛏️','governanca|Outros pedidos':'🧺',
   'manutencao|Ar-condicionado':'❄️','manutencao|Chuveiro':'🚿','manutencao|Energia':'💡','manutencao|TV e Wi‑Fi':'📺','manutencao|Outros':'🔧',
 };
+const FIGPROB={'Elétrica':'💡','Água e vazamento':'💧','Ar-condicionado':'❄️','TV e Wi‑Fi':'📺','Móvel ou estrutura':'🪑','Porta e fechadura':'🚪','Limpeza':'🧹','Jardim':'🌳'};
+const FIGAREA={cozinha:'🍳',recepcao:'🛎️',jardim:'🌳',caminhos:'🚶',banheiros:'🚻',lavanderia:'🧺',estacionamento:'🚗',outro:'📍'};
 const FIGSETOR={garcom:'🍽️',governanca:'🧺',manutencao:'🔧',recepcao:'✉️'};
 function lugar(id){
   const n=(/-(\d+)$/.exec(id)||[])[1]||'';
@@ -96,7 +98,7 @@ function cria(c){
   if(!document.getElementById('maCss')){const s=document.createElement('style');s.id='maCss';s.textContent=CSS;document.head.appendChild(s)}
   document.body.classList.add('ma');
   const el=document.createElement('div');el.id='ma';document.querySelector('main').appendChild(el);
-  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],teste='',trava=null,pedindo=false;const vistos=new Set();
+  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],espProb=[],teste='',trava=null,pedindo=false;const vistos=new Set();
 
   const recado=o=>o.obs.startsWith(c.NO_REST)?o.obs.slice(c.NO_REST.length).replace(/^\. /,''):o.obs;
   const rest=o=>c.noRest(o.tipo,o.setor);
@@ -145,6 +147,16 @@ function cria(c){
       <div class="nome">${esc(E.rotulo(r))}</div><div class="rel" aria-hidden="true">${canc?'❌ 🏠':s==='sim'?'👍':s==='nao'?'👎':'❓'}</div>
       ${b('ouvir'+(falando===k?' falando':''),'escOuvir',falando===k?'⏹️':'🔊',falando===k?'Parar':'Ouvir')}${s==='esp'&&!ini?`<div class="dois">${b('fim','escSim','👍','Vou')}${b('nao','escNao','👎','Não posso')}</div>`:''}</div>`;
   }
+  // problemas achados pela equipe: os abertos e os que esta pessoa está resolvendo
+  const problemas=()=>c.problemas&&c.problemas()?c.problemas().abertos().filter(p=>p.status==='aberto'||p.responsavel_nome===c.me().nome):[];
+  function problema(p){
+    const l=lugar(p.local),k='pb-'+p.id,meu=p.status==='andamento',ft=c.problemas().foto(p),f=FIGPROB[p.tipo]||'🔧';
+    const b=(cl,a,g,t)=>`<button class="${cl}" data-m="${a}" data-id="${esc(p.id)}"><span class="f" aria-hidden="true">${g}</span>${t}</button>`;
+    return `<div class="cx${meu?' meu':p.urgente?' tarde':''}" style="--cor:${p.urgente?'#b3261e':'#5c5c5c'}"><div class="lugar"><span class="f" aria-hidden="true">${p.urgente?'🚨':'🛠️'}</span><span class="f" aria-hidden="true">${FIGAREA[p.local]||l.f}</span>${l.n?`<span class="n">${l.n}</span>`:''}</div>
+      <div class="nome">${esc(p.local_nome)}</div><div class="oque"><div class="it"><span class="f" aria-hidden="true">${f}</span>${esc(p.tipo)}</div>${ft?`<div class="it" style="width:200px"><img alt="" src="${esc(ft)}" data-f="${f}" style="width:200px;height:150px"></div>`:''}</div>
+      ${b('ouvir'+(falando===k?' falando':''),'pbOuvir',falando===k?'⏹️':'🔊',falando===k?'Parar':'Ouvir')}${confirma===k?`<div class="dois">${b('fim','pbSim','✅','Sim')}${b('nao','pbNao','✕','Não')}</div>`:meu?b('fim','pbFim','✅','Terminei'):b('vou','pbVou','👍','Vou resolver')}</div>`;
+  }
+  const textoProblema=p=>`${p.urgente?'Problema urgente.':'Problema para resolver.'} ${limpa(p.local_nome)}. ${limpa(p.tipo)}. ${p.descricao?limpa(p.descricao)+'.':''} Quem avisou: ${p.autor_nome}. ${p.status==='andamento'?'Quando terminar, toque no botão verde.':'Para resolver, toque no botão azul.'}`;
   const textoConvoca=r=>{const q=c.escala().fala(r);return r.situacao==='cancelado'?`Trabalho cancelado. Não precisa vir ${q}.`:r.resposta==='sim'?(c.escala().fixo()?`Seu horário de trabalho: ${q}.`:`Você confirmou. Trabalho ${q}.`):r.resposta==='nao'?`Você avisou que não pode vir ${q}.`:`Você está chamado para trabalhar ${q}.`+(c.escala().comecou(r)?'':' Se você vem, toque no verde. Se não pode, toque no vermelho.')};
   const convocacoes=()=>c.escala&&c.escala()?c.escala().minhas():[];
   function render(){
@@ -164,7 +176,9 @@ function cria(c){
     if(!c.avisosLigados())h+=g('avisos','🔔','Ligar avisos','vou');
     const cv=convocacoes(),ab=cv.filter(r=>r.situacao==='convocado'&&!r.resposta);
     h+=novos.map(cartao).join('')+ab.map(convoca).join('')+meus.map(cartao).join('');
+    const pbs=problemas();if(pbs.length)c.problemas().pedeFotos(pbs);
     if(!novos.length&&!meus.length&&!semNet)h+=`<div class="vazio"><div class="f" aria-hidden="true">😎👍</div><b>Nenhum pedido agora</b></div>${g('nada','🔊','Ouvir','ouvir')}`;
+    h+=pbs.map(problema).join('');
     h+=cv.filter(r=>!ab.includes(r)).slice(0,cv.length&&c.escala().fixo()?1:3).map(convoca).join('');
     if(som&&c.avisosLigados())h+=teste==='pergunta'?`<div class="cx"><div class="lugar"><span class="f" aria-hidden="true">🔔❓</span></div><div class="nome">Tocou?</div><div class="dois">${g('tocou','👍','Sim','fim')}${g('naoTocou','👎','Não','nao')}</div></div>`:g('teste','🔔','Testar aviso','ouvir');
     if(h!==html){
@@ -183,9 +197,19 @@ function cria(c){
   // o navegador só deixa falar sozinho depois do primeiro toque na tela; antes disso, o botão Ouvir resolve
   function confere(){
     if(c.me().em_servico===false||!c.visivel()||document.hidden)return;
+    // problema da equipe: fala só os novos (até 15 min) e os urgentes
+    problemas().filter(p=>p.status==='aberto'&&!vistos.has(p.id)).forEach(p=>{vistos.add(p.id);if(p.autor!==c.me().user_id&&(p.urgente||c.agora()-new Date(p.criado_em)<9e5)){espProb.push(p.id);if(espProb.length===1)setTimeout(anunciaProb,1200)}});
     const n=lista().novos.filter(o=>!vistos.has(o.id));if(!n.length)return;
     n.forEach(o=>vistos.add(o.id));
     const parado=!esperando.length;esperando.push(...n.map(o=>o.id));if(parado)setTimeout(anuncia,900);
+  }
+  // os pedidos falam primeiro
+  function anunciaProb(){
+    if(falandoJa||esperando.length){setTimeout(anunciaProb,1000);return}
+    const n=problemas().filter(p=>p.status==='aberto'&&espProb.includes(p.id));espProb=[];
+    if(!n.length||document.hidden||!c.visivel())return;
+    if(c.somLigado())c.toca();
+    diz(n.slice(0,3).map(p=>`${p.urgente?'Problema urgente':'Problema novo'}. ${limpa(p.local_nome)}. ${limpa(p.tipo)}.`).join(' '));
   }
   function anuncia(){
     if(falandoJa){setTimeout(anuncia,1000);return}
@@ -218,6 +242,17 @@ function cria(c){
       try{const v=await c.escala().responde(id,m==='escSim');
         fala(v==='ok'?(m==='escSim'?'Certo. Você confirmou. Trabalho '+c.escala().fala(r)+'.':'Tudo bem. O administrador vai saber que você não pode.'):v==='mudou'?'Esta convocação mudou. Toque em ouvir de novo.':'Não salvou. Tente de novo.');
       }catch(_){fala('Não salvou. Tente de novo.')}finally{ocupado=false}
+      return;
+    }
+    if(m.startsWith('pb')){
+      const p=problemas().find(x=>x.id===id),k='pb-'+id;if(!p)return;
+      if(m==='pbOuvir'){if(falando===k){falando=null;cala();render()}else fala(textoProblema(p),k);return}
+      if(m==='pbFim'){confirma=k;fala(`Resolveu o problema de ${limpa(p.local_nome)}? Se resolveu, toque no verde. Se ainda não, toque no vermelho.`);return}
+      if(m==='pbNao'){confirma=null;fala('Tudo bem. O problema continua com você.');return}
+      if(ocupado)return;ocupado=true;
+      try{const r=await c.problemas().muda(id,{status:m==='pbVou'?'andamento':'resolvido'});confirma=null;
+        fala(r==='ok'?(m==='pbVou'?`Certo. ${limpa(p.local_nome)} é com você.`:'Muito bem. Problema resolvido.'):r==='mudou'?'Outra pessoa já pegou este problema.':'Não salvou. Tente de novo.');
+      }catch(_){confirma=null;fala('Não salvou. Tente de novo.')}finally{ocupado=false}
       return;
     }
     if(!o)return;

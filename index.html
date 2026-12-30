@@ -163,6 +163,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div><h1><img src="logo.webp" alt="Pousada Ponta da Asa" width="250" height="73"></h1><div class="mode" id="mode"></div></div>
   <nav id="nav" class="hidden">
     <a href="#painel">Painel</a>
+    <a href="#problemas" id="navProb">Problemas</a>
     <a href="#escala">Escala</a>
     <a href="#relatorio">Relatório</a>
     <a href="#chales">Check-in</a>
@@ -291,6 +292,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
 </section>
 
+<section id="v-problemas" class="hidden"><p class="muted">Carregando…</p></section>
+
 <section id="v-escala" class="hidden"><p class="muted">Carregando…</p></section>
 
 <section id="v-relatorio" class="hidden">
@@ -331,6 +334,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <input id="ciAte" type="datetime-local" required>
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Salvar</button></div>
 </form></dialog>
+
+<dialog id="pbDlg"><form method="dialog">
+  <h3 style="font-size:20px;margin-bottom:8px">Problema resolvido</h3>
+  <label class="small muted" for="pbSol">O que foi feito? (opcional)</label>
+  <textarea id="pbSol" rows="3" maxlength="300" placeholder="Ex.: troquei a borracha da torneira"></textarea>
+  <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Está resolvido</button></div>
+</form></dialog>
+
+<dialog id="pbFoto"><form method="dialog"><img alt="Foto do problema"><button class="pri" value="ok" style="width:100%">Fechar</button></form></dialog>
 
 <dialog id="duDlg"><form method="dialog">
   <h3 style="font-size:20px;margin-bottom:8px">Abrir day use</h3>
@@ -436,6 +448,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20261228h"></script>
+<script src="app.js?v=20261230a"></script>
 </body>
 </html>

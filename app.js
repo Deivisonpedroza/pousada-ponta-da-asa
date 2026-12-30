@@ -67,14 +67,14 @@ const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
 let curLoc=null;let curView='inicio';
-const STAFFV=['painel','escala','relatorio','chales','qrcodes','equipe'];
+const STAFFV=['painel','problemas','escala','relatorio','chales','qrcodes','equipe'];
 const INSTAGRAM='pontadaasapousada';// ex.: 'pontadaasa' (sem @)
 const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
 /* ---------- modo áudio ---------- */
 // Tela alternativa do painel, ligada por pessoa na tela Equipe. Se o arquivo não carregar, fica o painel normal.
 let MA=null,maLoad=null;
-const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20261228b';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
+const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20261230a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
 const fotoDe=n=>{for(const c of CARDAPIO)for(const it of c.i)if(it[0]===n&&it[2])return CARD_IMG+it[2];return ''};
 async function modoAudio(){
   const on=!!(me&&me.aprovado&&me.papel==='equipe'&&me.modo_audio);
@@ -82,7 +82,7 @@ async function modoAudio(){
   if(!on){if(MA){MA.desliga();MA=null}return}
   if(MA)return;
   try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
-    escala:()=>ESC,
+    escala:()=>ESC,problemas:()=>PROB,
     avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),somLigado:()=>!!audio&&audio.state==='running',toca:beep,testaAviso,podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
 function modoAudioEntrar(v){
@@ -105,6 +105,18 @@ function avisoEscala(){
   if(ESC)ESC.atualiza();if(MA)MA.render();
 }
 
+/* ---------- problemas encontrados pela equipe ---------- */
+let PROB=null,probLoad=null;
+const probArquivo=()=>probLoad=probLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='problemas.js?v=20261230a';s.onload=()=>ok(window.Problemas);s.onerror=()=>{probLoad=null;s.remove();no(new Error('problemas'))};document.head.appendChild(s)});
+async function problemas(){
+  try{const M=await probArquivo();if(!me)return;
+    if(!PROB)PROB=M.cria({sb,esc,toast,agora,confirmar,novoId:newId,chales:LOCS.filter(l=>l.tipo==='chale'),me:()=>me,visivel:()=>curView==='problemas',
+      mudou:n=>{$('#navProb').textContent='Problemas'+(n?` (${n})`:'');if(MA)MA.render()},
+      fotos:()=>MA&&MA.render(),
+      urgente:l=>{if(me&&me.em_servico!==false&&!MA){beep();toast('Problema urgente: '+l.map(p=>p.local_nome).join(', '))}}});
+    await PROB.carrega()}catch(e){console.error(e)}
+}
+
 /* ---------- router ---------- */
 async function route(){
   const h=decodeURIComponent(location.hash.slice(1)).split('/')[0]||'inicio';
@@ -117,7 +129,7 @@ async function route(){
   if(STAFFV.includes(v)){
     if(!me||!me.aprovado)v=await ensureStaff()||v;
   }
-  if(MA&&(v==='instalar'||v==='escala'))v='painel';
+  if(MA&&(v==='instalar'||v==='escala'||v==='problemas'))v='painel';
   curView=v;modoAudioEntrar(v);if(MA)MA.render();
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $('#nav').classList.toggle('hidden',!(me&&me.aprovado)||v==='hospede');
@@ -130,6 +142,7 @@ async function route(){
   if(v==='qrcodes')renderQR();
   if(v==='chales')loadChales();
   if(v==='equipe')loadEquipe();
+  if(v==='problemas'){if(PROB)PROB.abre();else problemas().then(()=>PROB?PROB.atualiza():$('#v-problemas').innerHTML='<p class="muted">Os problemas não carregaram. Recarregue a página.</p>')}
   if(v==='escala')escala().then(()=>ESC?ESC.abre():$('#v-escala').innerHTML='<p class="muted">A escala não carregou. Recarregue a página.</p>');
   window.scrollTo(0,0);
 }
@@ -150,7 +163,7 @@ async function ensureStaff(){
   me=data;$('#staffName').textContent=me.nome;
   await modoAudio();
   somAuto();
-  await loadOrders();subscribe();escala();
+  await loadOrders();subscribe();escala();problemas();
   return null;
 }
 let signup=false;
@@ -195,8 +208,9 @@ function subscribe(){
   chan=sb.channel('pda');
   chan.on('postgres_changes',{event:'*',schema:'public',table:'pedidos'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,false);refresh()}});
   if(me.papel==='admin')chan.on('postgres_changes',{event:'*',schema:'public',table:'ouvidoria'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,true);refresh()}});
+  chan.on('postgres_changes',{event:'*',schema:'public',table:'problemas'},pl=>{if(PROB)PROB.recebe(pl.new)});
   chan.subscribe();
-  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders();escala()}},60000);
+  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders();escala();problemas()}},60000);
 }
 function refresh(){checkNew();if(MA)MA.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
 
@@ -692,7 +706,7 @@ async function loadChales(){
   const cod=Object.fromEntries((ac.data||[]).filter(a=>a.tipo==='chale').map(a=>[a.local,a.codigo]));
   renderDayUse(ac,pode);loadExigencia();
   $('#chRows').innerHTML=LOCS.filter(l=>l.tipo==='chale').map(l=>{const e=E[l.id];const on=e&&e.ate&&new Date(e.ate)>hoje;
-    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}${cod[l.id]?` · Código <b>${esc(cod[l.id])}</b>`:''}`:'Sem hóspede: QR desligado'}</div></div>
+    return `<div class="ch ${on?'on':''}"><div><b>${esc(l.nome)}</b><div class="small ${on?'':'muted'}">${on?`✓ Ativo até ${esc(fmtData(new Date(e.ate)))}${e.hospede?' · '+esc(e.hospede):''}${cod[l.id]?` · Código <b>${esc(cod[l.id])}</b>`:''}`:'Sem hóspede: QR desligado'}</div>${PROB&&PROB.noLocal(l.id).length?`<a class="small" href="#problemas" style="color:var(--bad);font-weight:600">⚠ Problema aberto: ${esc(PROB.noLocal(l.id).map(p=>p.tipo).join(', '))}</a>`:''}</div>
     <div class="acts">${!pode?'':on?`<button data-a="mudar" data-l="${l.id}">Mudar check-out</button><button data-a="sair" data-l="${l.id}">Check-out agora</button>`:`<button class="pri" data-a="entrar" data-l="${l.id}">Check-in</button>`}</div></div>`}).join('');
   $('#chRows').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>acaoChale(b.dataset.a,b.dataset.l,E[b.dataset.l])));
 }
@@ -819,7 +833,7 @@ $('#pushBtn').addEventListener('click',async()=>{
 setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date(agora()).toLocaleTimeString('pt-BR',{timeZone:FUSO})},15000);
 const telaHospede=/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/.test(location.hash);
 if('serviceWorker' in navigator&&!telaHospede)navigator.serviceWorker.register('sw.js').catch(()=>{});
-sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;const tinha=MA;if(MA){MA.desliga();MA=null}ESC=null;$('#escAviso').classList.add('hidden');if(chan){sb.removeChannel(chan);chan=null}ORD={};if(tinha)route()}});
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;const tinha=MA;if(MA){MA.desliga();MA=null}ESC=null;PROB=null;$('#escAviso').classList.add('hidden');if(chan){sb.removeChannel(chan);chan=null}ORD={};if(tinha)route()}});
 const horaCerta=acertaHora();
 // ao voltar para o app, confere a hora de novo: o relógio pode ter mudado
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)acertaHora().then(()=>{if(curView==='painel')renderPanel()})});
