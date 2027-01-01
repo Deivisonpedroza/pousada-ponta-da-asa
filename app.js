@@ -67,21 +67,21 @@ const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
 let curLoc=null;let curView='inicio';
-const STAFFV=['painel','cozinha','problemas','escala','relatorio','chales','qrcodes','equipe'];
+const STAFFV=['painel','cozinha','problemas','compras','escala','relatorio','chales','qrcodes','equipe'];
 const INSTAGRAM='pontadaasapousada';// ex.: 'pontadaasa' (sem @)
 const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
 /* ---------- modo áudio ---------- */
 // Tela alternativa do painel, ligada por pessoa na tela Equipe. Se o arquivo não carregar, fica o painel normal.
 let MA=null,maLoad=null;
-const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20270101a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
+const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20270102a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
 const fotoDe=n=>{for(const c of CARDAPIO)for(const it of c.i)if(it[0]===n&&it[2])return CARD_IMG+it[2];return ''};
 async function modoAudio(){
   const on=!!(me&&me.aprovado&&me.papel==='equipe'&&me.modo_audio);
   if(me&&(on||ls.get('pda_modo_audio','')))ls.set('pda_modo_audio',on?'1':'');
   if(!on){if(MA){MA.desliga();MA=null}return}
   if(MA)return;
-  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,lanca:abreLancar,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
+  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,lanca:abreLancar,compra:pedeCompra,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
     escala:()=>ESC,problemas:()=>PROB,
     avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),somLigado:()=>!!audio&&audio.state==='running',toca:beep,testaAviso,podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
@@ -116,6 +116,19 @@ async function problemas(){
       urgente:l=>{if(me&&me.em_servico!==false&&!MA&&curView!=='cozinha'){beep();toast('Problema urgente: '+l.map(p=>p.local_nome).join(', '))}}});
     await PROB.carrega()}catch(e){console.error(e)}
 }
+
+/* ---------- lista de compras ---------- */
+let COMP=null,compLoad=null;
+const compArquivo=()=>compLoad=compLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='compras.js?v=20270102a';s.onload=()=>ok(window.Compras);s.onerror=()=>{compLoad=null;s.remove();no(new Error('compras'))};document.head.appendChild(s)});
+async function compras(){
+  try{const M=await compArquivo();if(!me)return;
+    if(!COMP)COMP=M.cria({sb,esc,toast,norm,agora,confirmar,novoId:newId,me:()=>me,visivel:()=>curView==='compras',diz:f=>diz(f.filter(Boolean).map(limpaFala)),
+      voz:()=>ls.get('pda_lanca_voz',MA?'1':'')==='1',mudaVoz:()=>ls.set('pda_lanca_voz',ls.get('pda_lanca_voz',MA?'1':'')==='1'?'':'1'),
+      cardapio:()=>CARDAPIO.flatMap(c=>c.i.map(it=>({n:it[0],c:c.c,foto:it[2]?CARD_IMG+it[2]:''}))),
+      mudou:(n,u)=>{$('#navComp').textContent='Compras'+(n?` (${n}${u?' 🔴':''})`:'')}});
+    await COMP.carrega()}catch(e){console.error(e)}
+}
+async function pedeCompra(){if(!COMP)await compras();if(COMP)COMP.abre();else toast('Não abriu. Confira a internet e toque de novo.')}
 
 /* ---------- painel da cozinha ---------- */
 // Arquivo à parte, carregado só quando a tela da cozinha é aberta.
@@ -175,7 +188,7 @@ async function route(){
   if(STAFFV.includes(v)){
     if(!me||!me.aprovado)v=await ensureStaff()||v;
   }
-  if(MA&&(v==='cozinha'||v==='instalar'||v==='escala'||v==='problemas'))v='painel';
+  if(MA&&(v==='cozinha'||v==='instalar'||v==='escala'||v==='problemas'||v==='compras'))v='painel';
   curView=v;modoAudioEntrar(v);if(MA)MA.render();if(COZ)COZ.render();
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $('#nav').classList.toggle('hidden',!(me&&me.aprovado)||v==='hospede');
@@ -190,6 +203,7 @@ async function route(){
   if(v==='chales')loadChales();
   if(v==='equipe')loadEquipe();
   if(v==='problemas'){if(PROB)PROB.abre();else problemas().then(()=>PROB?PROB.atualiza():$('#v-problemas').innerHTML='<p class="muted">Os problemas não carregaram. Recarregue a página.</p>')}
+  if(v==='compras'){if(COMP){COMP.atualiza();COMP.carrega()}else compras().then(()=>COMP?COMP.atualiza():$('#v-compras').innerHTML='<p class="muted">A lista não carregou. Recarregue a página.</p>')}
   if(v==='escala')escala().then(()=>ESC?ESC.abre():$('#v-escala').innerHTML='<p class="muted">A escala não carregou. Recarregue a página.</p>');
   window.scrollTo(0,0);
 }
@@ -210,7 +224,7 @@ async function ensureStaff(){
   me=data;$('#staffName').textContent=me.nome;
   await modoAudio();
   somAuto();
-  await loadOrders();subscribe();escala();problemas();
+  await loadOrders();subscribe();escala();problemas();compras();
   return null;
 }
 let signup=false;
@@ -257,8 +271,9 @@ function subscribe(){
   chan.on('postgres_changes',{event:'*',schema:'public',table:'pedidos'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,false);refresh()}});
   if(me.papel==='admin')chan.on('postgres_changes',{event:'*',schema:'public',table:'ouvidoria'},pl=>{if(pl.new&&pl.new.id){ORD[pl.new.id]=fromDb(pl.new,true);refresh()}});
   chan.on('postgres_changes',{event:'*',schema:'public',table:'problemas'},pl=>{if(PROB)PROB.recebe(pl.new)});
+  chan.on('postgres_changes',{event:'*',schema:'public',table:'compras'},pl=>{if(COMP)COMP.recebe(pl.new)});
   chan.subscribe();
-  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders();escala();problemas()}},60000);
+  setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders();escala();problemas();compras()}},60000);
 }
 function refresh(){checkNew();if(MA)MA.atualiza();if(COZ)COZ.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
 

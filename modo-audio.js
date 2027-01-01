@@ -228,6 +228,7 @@ function cria(c){
     h+=cv.filter(r=>!ab.includes(r)).slice(0,cv.length&&c.escala().fixo()?1:3).map(convoca).join('');
     if(som&&c.avisosLigados())h+=teste==='pergunta'?`<div class="cx"><div class="lugar"><span class="f" aria-hidden="true">🔔❓</span></div><div class="nome">Tocou?</div><div class="dois">${g('tocou','👍','Sim','fim')}${g('naoTocou','👎','Não','nao')}</div></div>`:g('teste','🔔','Testar aviso','ouvir');
     h+=g('lanca','📝➕','Lançar pedido','vou');
+    if(c.compra)h+=g('compra','🛒➕','Falta comprar','vou');
     if(c.problemas&&c.problemas())h+=g('rgNovo','🛠️➕','Avisar problema','vou');
     troca(h);
   }
@@ -286,6 +287,7 @@ function cria(c){
     if(m==='tocou'){teste='';fala('Muito bem. O aviso está funcionando.');return}
     if(m==='naoTocou'){teste='';fala('O som dos avisos está desligado no celular. Mostre o celular ao administrador.');return}
     if(m==='lanca'){cala();c.lanca();return}
+    if(m==='compra'){cala();c.compra();return}
     if(m==='nada'){diz('Nenhum pedido agora.');return}
     if(m==='avisos'){diz('Se o celular perguntar, toque em permitir.');c.ligaAvisos();setTimeout(render,3000);return}
     if(m==='instalar'){c.instala();return}

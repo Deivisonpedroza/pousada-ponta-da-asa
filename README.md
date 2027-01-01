@@ -20,3 +20,5 @@ Problemas (`problemas.js`, aba Problemas): a própria equipe registra o que enco
 Cozinha (`cozinha.js`, tela `#cozinha`): fila dos pratos por ordem de chegada, com aviso sonoro e leitura em voz alta. "Comecei" e "Pronto" gravam a hora pelo banco (`cozinha_marca`); "Pronto" avisa quem aceitou o pedido (função `comida-pronta`, publicada com verify_jwt=false). Não muda o que o hóspede vê.
 
 Pedido direto (`lancar.js`, botão no Painel e na Cozinha): a equipe lança o pedido feito de boca, que entra na mesma fila (`lancar_pedido`).
+
+Compras (`compras.js`, aba Compras): a equipe toca no que está faltando, ou escreve, com quantidade e prazo. Quem vai às compras marca o que trouxe e pode mandar a lista pelo WhatsApp. O catálogo de insumos fica no começo do arquivo; bebidas, sorvetes e itens de frigobar vêm do `cardapio.js`.
