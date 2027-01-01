@@ -99,10 +99,11 @@ function cria(c){
   if(!document.getElementById('maCss')){const s=document.createElement('style');s.id='maCss';s.textContent=CSS;document.head.appendChild(s)}
   document.body.classList.add('ma');
   const el=document.createElement('div');el.id='ma';document.querySelector('main').appendChild(el);
-  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],espProb=[],reg=null,teste='',trava=null,pedindo=false;const vistos=new Set();
+  let html='',falando=null,confirma=null,ocupado=false,semNet=false,esperando=[],prontoDito=null,espProb=[],reg=null,teste='',trava=null,pedindo=false;const vistos=new Set();
 
   const recado=o=>o.obs.startsWith(c.NO_REST)?o.obs.slice(c.NO_REST.length).replace(/^\. /,''):o.obs;
   const rest=o=>c.noRest(o.tipo,o.setor);
+  const comida=o=>!!o.cozProntoEm&&['novo','aceito'].includes(o.status);// a cozinha marcou pronto
   const minutos=o=>Math.max(0,Math.floor((c.agora()-o.criadoEm)/60000));
   const total=o=>o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
   // no aviso automático não entram o nome nem o recado do hóspede, que podem ser ouvidos por quem está perto
@@ -110,7 +111,7 @@ function cria(c){
   function completo(o){
     const t=total(o),r=recado(o);
     return [limpa(o.localNome)+'.',(SETOR[o.setor]||'')+'.',o.itens.length?itensFala(o)+'.':'',
-      rest(o)?'Servir no restaurante, não no chalé.':'',
+      comida(o)?'A comida está pronta. Busque na cozinha.':'',rest(o)?'Servir no restaurante, não no chalé.':'',
       r?`O hóspede escreveu: ${limpa(r)}.`:'',o.nome?`Quem pediu: ${o.nome}.`:'',o.pulseira?`Pulseira ${o.pulseira}.`:'',
       t?`Total: ${t.toFixed(2).replace('.',',').replace(/,00$/,'')} reais. Lançar na Meep.`:'',quando(minutos(o)),
       o.status==='novo'?'Para atender, toque no botão azul.':o.status==='aceito'&&c.temPronto(o.tipo,o.setor,o.itens)?'Quando a comida estiver pronta, toque no botão azul.':'Quando terminar, toque no botão verde.',
@@ -137,6 +138,7 @@ function cria(c){
       <div class="nome">${esc(o.localNome)}</div>
       <div class="oque">${o.itens.length?o.itens.map(i=>item(o,i)).join(''):`<div class="it"><span class="f" aria-hidden="true">✉️</span>Recado</div>`}</div>
       ${rest(o)?'<div class="rel" role="img" aria-label="Servir no restaurante, não no chalé">🏠❌ ➡️ 🍽️✅</div>':''}
+      ${comida(o)?'<div class="rel" role="img" aria-label="Comida pronta na cozinha">🍳✅ ➡️ 🏃</div>':''}
       ${meu?'':`<div class="rel" aria-label="${min} minutos de espera">${min>=5?'⏰🔴':min>=2?'⏰🟡':'⏰🟢'}</div>`}
       ${b('ouvir'+(falando===o.id?' falando':''),'ouvir',falando===o.id?'⏹️':'🔊',falando===o.id?'Parar':'Ouvir')}${acao}</div>`;
   }
@@ -225,6 +227,7 @@ function cria(c){
     h+=pbs.map(problema).join('');
     h+=cv.filter(r=>!ab.includes(r)).slice(0,cv.length&&c.escala().fixo()?1:3).map(convoca).join('');
     if(som&&c.avisosLigados())h+=teste==='pergunta'?`<div class="cx"><div class="lugar"><span class="f" aria-hidden="true">🔔❓</span></div><div class="nome">Tocou?</div><div class="dois">${g('tocou','👍','Sim','fim')}${g('naoTocou','👎','Não','nao')}</div></div>`:g('teste','🔔','Testar aviso','ouvir');
+    h+=g('lanca','📝➕','Lançar pedido','vou');
     if(c.problemas&&c.problemas())h+=g('rgNovo','🛠️➕','Avisar problema','vou');
     troca(h);
   }
@@ -247,6 +250,8 @@ function cria(c){
     if(c.me().em_servico===false||!c.visivel()||document.hidden)return;
     // problema da equipe: fala só os novos (até 15 min) e os urgentes
     problemas().filter(p=>p.status==='aberto'&&!vistos.has(p.id)).forEach(p=>{vistos.add(p.id);if(p.autor!==c.me().user_id&&(p.urgente||c.agora()-new Date(p.criado_em)<9e5)){espProb.push(p.id);if(espProb.length===1)setTimeout(anunciaProb,1200)}});
+    const pr=lista().meus.filter(comida),np=prontoDito?pr.filter(o=>!prontoDito.has(o.id)):[];prontoDito=new Set(pr.map(o=>o.id));
+    if(np.length){if(c.somLigado())c.toca();const d=()=>falandoJa?setTimeout(d,1000):diz(np.map(o=>`Comida pronta. Busque na cozinha e leve para ${limpa(o.localNome)}.`).join(' '));setTimeout(d,900)}
     const n=lista().novos.filter(o=>!vistos.has(o.id));if(!n.length)return;
     n.forEach(o=>vistos.add(o.id));
     const parado=!esperando.length;esperando.push(...n.map(o=>o.id));if(parado)setTimeout(anuncia,900);
@@ -280,6 +285,7 @@ function cria(c){
     }
     if(m==='tocou'){teste='';fala('Muito bem. O aviso está funcionando.');return}
     if(m==='naoTocou'){teste='';fala('O som dos avisos está desligado no celular. Mostre o celular ao administrador.');return}
+    if(m==='lanca'){cala();c.lanca();return}
     if(m==='nada'){diz('Nenhum pedido agora.');return}
     if(m==='avisos'){diz('Se o celular perguntar, toque em permitir.');c.ligaAvisos();setTimeout(render,3000);return}
     if(m==='instalar'){c.instala();return}

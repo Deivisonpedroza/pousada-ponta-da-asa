@@ -16,3 +16,7 @@ Escala da equipe (`escala.js`, aba Escala): o administrador cadastra os funcion�
 Pagamento (dentro da Escala, só administradores): conta os dias conferidos como trabalhados, por quinzena (1 a 15 e 16 ao fim do mês), e marca o que já foi pago.
 
 Problemas (`problemas.js`, aba Problemas): a própria equipe registra o que encontra nos chalés e nas áreas da pousada, com tipo, foto e urgência, e acompanha até resolver. Na limpeza ou na inspeção, "Conferir chalé" mostra o que olhar e grava quem conferiu e quando. Fica separado dos pedidos dos hóspedes e fora dos tempos do Relatório. Urgente avisa todos de plantão; os outros avisam só os administradores (função `problema`, publicada com verify_jwt=false).
+
+Cozinha (`cozinha.js`, tela `#cozinha`): fila dos pratos por ordem de chegada, com aviso sonoro e leitura em voz alta. "Comecei" e "Pronto" gravam a hora pelo banco (`cozinha_marca`); "Pronto" avisa quem aceitou o pedido (função `comida-pronta`, publicada com verify_jwt=false). Não muda o que o hóspede vê.
+
+Pedido direto (`lancar.js`, botão no Painel e na Cozinha): a equipe lança o pedido feito de boca, que entra na mesma fila (`lancar_pedido`).

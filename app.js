@@ -62,26 +62,26 @@ const startToday=()=>Math.floor((agora()-FUSO_MS)/864e5)*864e5+FUSO_MS;
 const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
-const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||'',cancHospEm:T(r.cancelado_hospede_em)});
+const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||'',cancHospEm:T(r.cancelado_hospede_em),cozInicioEm:T(r.coz_inicio_em),cozProntoEm:T(r.coz_pronto_em)});
 
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
 let curLoc=null;let curView='inicio';
-const STAFFV=['painel','problemas','escala','relatorio','chales','qrcodes','equipe'];
+const STAFFV=['painel','cozinha','problemas','escala','relatorio','chales','qrcodes','equipe'];
 const INSTAGRAM='pontadaasapousada';// ex.: 'pontadaasa' (sem @)
 const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 
 /* ---------- modo áudio ---------- */
 // Tela alternativa do painel, ligada por pessoa na tela Equipe. Se o arquivo não carregar, fica o painel normal.
 let MA=null,maLoad=null;
-const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20261230a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
+const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20270101a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
 const fotoDe=n=>{for(const c of CARDAPIO)for(const it of c.i)if(it[0]===n&&it[2])return CARD_IMG+it[2];return ''};
 async function modoAudio(){
   const on=!!(me&&me.aprovado&&me.papel==='equipe'&&me.modo_audio);
   if(me&&(on||ls.get('pda_modo_audio','')))ls.set('pda_modo_audio',on?'1':'');
   if(!on){if(MA){MA.desliga();MA=null}return}
   if(MA)return;
-  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
+  try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,lanca:abreLancar,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
     escala:()=>ESC,problemas:()=>PROB,
     avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),somLigado:()=>!!audio&&audio.state==='running',toca:beep,testaAviso,podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
@@ -113,12 +113,58 @@ async function problemas(){
     if(!PROB)PROB=M.cria({sb,esc,toast,agora,confirmar,novoId:newId,chales:LOCS.filter(l=>l.tipo==='chale'),me:()=>me,visivel:()=>curView==='problemas',
       mudou:n=>{$('#navProb').textContent='Problemas'+(n?` (${n})`:'');if(MA)MA.render()},
       fotos:()=>MA&&MA.render(),
-      urgente:l=>{if(me&&me.em_servico!==false&&!MA){beep();toast('Problema urgente: '+l.map(p=>p.local_nome).join(', '))}}});
+      urgente:l=>{if(me&&me.em_servico!==false&&!MA&&curView!=='cozinha'){beep();toast('Problema urgente: '+l.map(p=>p.local_nome).join(', '))}}});
     await PROB.carrega()}catch(e){console.error(e)}
 }
 
+/* ---------- painel da cozinha ---------- */
+// Arquivo à parte, carregado só quando a tela da cozinha é aberta.
+let COZ=null,cozLoad=null;
+const cozArquivo=()=>cozLoad=cozLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='cozinha.js?v=20270101a';s.onload=()=>ok(window.Cozinha);s.onerror=()=>{cozLoad=null;s.remove();no(new Error('cozinha'))};document.head.appendChild(s)});
+async function cozinha(){
+  try{const M=await cozArquivo();if(!me)return;
+    if(!COZ){COZ=M.cria({esc,agora,hhmm,NO_REST,daCozinha:n=>COZ_NOMES.has(n),pedidos:()=>ORD,inicioDoDia:startToday,visivel:()=>curView==='cozinha',recarrega:()=>me&&loadOrders(),
+      marca:marcaCozinha,toca:beep,ligaSom,lanca:abreLancar,diz,limpa:limpaFala,temVoz:!!sint,somLigado:()=>!!audio&&audio.state==='running',
+      fixo:()=>ls.get('pda_cozinha','')==='1',fixa:v=>ls.set('pda_cozinha',v?'1':''),sai:()=>{location.hash='painel'}});
+      COZ.atualiza()}
+    COZ.render()}catch(e){console.error(e);if(curView==='cozinha')$('#v-cozinha').innerHTML='<p class="muted">O painel da cozinha não carregou. Recarregue a página.</p>'}
+}
+// "comecei", "pronto" ou "desfazer": a hora é a do banco, que também recusa pedido já entregue ou cancelado
+async function marcaCozinha(id,acao){
+  let r;try{r=await sb.rpc('cozinha_marca',{p_id:id,p_acao:acao})}catch(e){r={error:e}}
+  if(r.error){toast('Não salvou. Confira a internet e toque de novo.');return}
+  const l=(r.data||[])[0];
+  if(!l){toast('Este pedido já foi entregue ou cancelado.');await loadOrders();return}
+  ORD[id]=fromDb(l,false);refresh();
+}
+
+/* ---------- lançar pedido direto ---------- */
+// Pedido feito de boca, registrado pela equipe para entrar na mesma fila. Já entra como aceito por quem lançou.
+let LAN=null,lanLoad=null;
+const lanArquivo=()=>lanLoad=lanLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='lancar.js?v=20270101a';s.onload=()=>ok(window.Lancar);s.onerror=()=>{lanLoad=null;s.remove();no(new Error('lancar'))};document.head.appendChild(s)});
+async function abreLancar(){
+  try{const M=await lanArquivo();
+    if(!LAN)LAN=M.cria({esc,norm,toast,novoId:newId,locais:LOCS,envia:enviaLancado,diz:f=>diz(f.map(limpaFala)),
+      voz:()=>ls.get('pda_lanca_voz',MA?'1':'')==='1',mudaVoz:()=>ls.set('pda_lanca_voz',ls.get('pda_lanca_voz',MA?'1':'')==='1'?'':'1'),
+      itens:()=>CARDAPIO.flatMap(c=>c.i.map(it=>({n:it[0],p:it[1],c:c.c,foto:it[2]?CARD_IMG+it[2]:'',coz:COZ_NOMES.has(it[0])}))),
+      maisPedidos:()=>{const n={};Object.values(ORD).forEach(o=>{if(o.status!=='cancelado')o.itens.forEach(i=>{if(COZ_NOMES.has(i.n))n[i.n]=(n[i.n]||0)+(+i.q||1)})});return Object.entries(n).sort((a,b)=>b[1]-a[1]).map(x=>x[0])}});
+    LAN.abre()}catch(e){console.error(e);toast('Não abriu. Confira a internet e toque de novo.')}
+}
+async function enviaLancado(id,loc,itens,obs){
+  let r;try{r=await sb.rpc('lancar_pedido',{p_id:id,p_local:loc.id,p_itens:itens,p_obs:noRest(loc.tipo,'garcom')?NO_REST+(obs?'. '+obs:''):obs})}catch(e){r={error:e}}
+  const l=(r.data||[])[0];
+  if(r.error||!l){const m=String(r.error&&r.error.message||'');
+    toast(m.includes('sem_estadia')?'Este chalé está sem check-in ativo. Escolha a mesa onde o hóspede está.':m.includes('cozinha_encerrada')?COZ_AVISO:m.includes('limite_envios')?'Muitos pedidos seguidos neste lugar. Espere um minuto.':'Não salvou. Confira a internet e toque de novo.');return false}
+  ORD[id]=fromDb(l,false);refresh();toast('Está na fila: '+loc.nome);return true;
+}
+$('#lancarBtn').addEventListener('click',abreLancar);
+
 /* ---------- router ---------- */
+let primeiraRota=true;
 async function route(){
+  const abriu=primeiraRota;primeiraRota=false;
+  // aparelho fixo na cozinha: o ícone do app abre direto a tela dela
+  if(abriu&&/^#?(painel)?$/.test(location.hash)&&ls.get('pda_cozinha','')==='1'){location.replace('#cozinha');return}
   const h=decodeURIComponent(location.hash.slice(1)).split('/')[0]||'inicio';
   if(h==='entrar'){const c=decodeURIComponent(location.hash.slice(1)).split('/')[1]||'';return entrarCodigo(c,true)}
   if(h==='sair'){await pushOff();await sb.auth.signOut();me=null;location.hash='painel';return}
@@ -129,8 +175,8 @@ async function route(){
   if(STAFFV.includes(v)){
     if(!me||!me.aprovado)v=await ensureStaff()||v;
   }
-  if(MA&&(v==='instalar'||v==='escala'||v==='problemas'))v='painel';
-  curView=v;modoAudioEntrar(v);if(MA)MA.render();
+  if(MA&&(v==='cozinha'||v==='instalar'||v==='escala'||v==='problemas'))v='painel';
+  curView=v;modoAudioEntrar(v);if(MA)MA.render();if(COZ)COZ.render();
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $('#nav').classList.toggle('hidden',!(me&&me.aprovado)||v==='hospede');
   $('#navEquipe').classList.toggle('hidden',!(me&&me.papel==='admin'));
@@ -138,6 +184,7 @@ async function route(){
   $('#mode').textContent=v==='hospede'?'Pedido pelo celular':(me&&me.aprovado?'Equipe: '+me.nome:'');
   if(v==='hospede')renderGuest();
   if(v==='painel'){renderPanel();pushState().then(()=>MA&&MA.render());pushSync()}
+  if(v==='cozinha')cozinha();
   if(v==='relatorio'){loadReport();renderReport()}
   if(v==='qrcodes')renderQR();
   if(v==='chales')loadChales();
@@ -194,7 +241,8 @@ async function loadOrders(){
   const since=new Date(startToday()-7*864e5).toISOString();
   const n={};
   const p=await sb.from('pedidos').select('*').gte('criado_em',since).order('criado_em',{ascending:false}).limit(1000);
-  if(p.error&&MA){MA.semInternet();return}
+  // sem resposta, mantém o que já está na tela: apagar a lista faria parecer que não há pedidos
+  if(p.error){if(MA)MA.semInternet();if(COZ)COZ.semInternet();return}
   (p.data||[]).forEach(r=>n[r.id]=fromDb(r,false));
   if(me.papel==='admin'){
     const o=await sb.from('ouvidoria').select('*').gte('criado_em',new Date(startToday()-30*864e5).toISOString()).order('criado_em',{ascending:false}).limit(500);
@@ -212,7 +260,7 @@ function subscribe(){
   chan.subscribe();
   setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders();escala();problemas()}},60000);
 }
-function refresh(){checkNew();if(MA)MA.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
+function refresh(){checkNew();if(MA)MA.atualiza();if(COZ)COZ.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
 
 /* ---------- guest ---------- */
 const pulse=()=>ls.get('pda_nome','');
@@ -376,6 +424,7 @@ const PI=k=>{const [c,i]=k.split('-').map(Number);const it=CARDAPIO[c].i[i];retu
 // produto novo da cozinha entra também na função itens_cozinha().
 const COZ_INI=7,COZ_FIM=21,COZ_CATS=['Porções','Almoço/Jantar','Saladas','Caldinhos','Café e lanches','Sobremesa'],COZ_FORA=['Café 500gr Don Quim (100% Arábico)'];
 const daCozinha=k=>{const [c,i]=k.split('-').map(Number);return COZ_CATS.includes(CARDAPIO[c].c)&&!COZ_FORA.includes(CARDAPIO[c].i[i][0])};
+const COZ_NOMES=new Set(CARDAPIO.flatMap((c,ci)=>c.i.filter((_,ii)=>daCozinha(ci+'-'+ii)).map(it=>it[0])));
 const cozFechada=()=>{const h=new Date(agora()-FUSO_MS).getUTCHours();return h<COZ_INI||h>=COZ_FIM};
 const COZ_AVISO='A cozinha encerrou às 21:00 e volta às 07:00.';
 const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -498,10 +547,28 @@ document.addEventListener('click',somAuto,true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)somAuto()});
 $('#soundBtn').addEventListener('click',()=>{ligaSom();if(!audio){toast('Som indisponível neste navegador');return}setTimeout(beep,150)});
 function beep(){if(!audio||audio.state!=='running')return;const t=audio.currentTime;[0,.18,.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.15);o.connect(g).connect(audio.destination);o.start(t+d);o.stop(t+d+.16)})}
-let seen=null;
+// voz do celular, usada na cozinha e ao lançar pedido direto (o modo áudio tem a dele)
+const sint=window.speechSynthesis||null;let falas=[];
+if(sint)sint.getVoices();// alguns navegadores só carregam as vozes depois da primeira consulta
+// minúsculas porque nome em maiúsculas pode ser soletrado
+const limpaFala=s=>String(s).toLowerCase().replace(/\s*·\s*/g,', ').replace(/\s+-\s+/g,', ');
+function diz(frases){
+  if(!sint)return;sint.cancel();
+  const vs=sint.getVoices()||[],l=v=>String(v.lang||'').replace('_','-').toLowerCase();
+  const voz=vs.find(v=>l(v)==='pt-br'&&v.localService)||vs.find(v=>l(v)==='pt-br')||vs.find(v=>l(v).startsWith('pt'));
+  // a lista guardada evita que o navegador descarte a fala no meio
+  falas=frases.filter(Boolean).map(t=>{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';if(voz)u.voice=voz;u.rate=.92;return u});
+  falas.forEach(u=>sint.speak(u));
+}
+let seen=null,prontoVisto=null;
 const inFilt=o=>filt==='todos'?OPS.includes(o.setor):o.setor===filt;
 // o som toca para pedido de qualquer setor: o botão de setor filtra só o que aparece na tela
+// a tela da cozinha tem os avisos dela: aqui não toca para bebida, toalha e outros setores
 function checkNew(){
+  if(curView==='cozinha'){seen=prontoVisto=null;return}
+  const pr=Object.values(ORD).filter(comidaPronta);
+  if(prontoVisto&&me&&me.em_servico!==false&&!MA){const n=pr.filter(o=>!prontoVisto.has(o.id));if(n.length){beep();toast('Comida pronta: '+n.map(o=>o.localNome).join(', '))}}
+  prontoVisto=new Set(pr.map(o=>o.id));
   const ids=Object.values(ORD).filter(o=>o.status==='novo').map(o=>o.id);
   if(seen&&me&&me.em_servico!==false&&ids.some(i=>!seen.has(i))){beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
   if(seen&&me&&me.em_servico!==false){
@@ -510,13 +577,15 @@ function checkNew(){
   }
   seen=new Set(ids);
 }
+// a cozinha marcou pronto e ninguém entregou ainda
+const comidaPronta=o=>!!o.cozProntoEm&&['novo','aceito'].includes(o.status);
 function tier(o){const a=agora()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
 function ordCard(o){
   const rest=noRest(o.tipo,o.setor),obs=rest&&o.obs.startsWith(NO_REST)?o.obs.slice(NO_REST.length).replace(/^\. /,''):o.obs;
   const adm=o.setor==='administracao',canc=o.status==='cancelado';
   const age=Math.max(0,(o.status==='entregue'?o.entregueEm:agora())-o.criadoEm);
   const tot=o.itens.reduce((a,i)=>a+(i.p!=null?i.p*i.q:0),0);
-  const items=o.itens.length?`<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)}${o.status==='cancelado'?' · não lançar':' · lançar na Meep'}</div>`:''}`:'';
+  const items=o.itens.length?`${comidaPronta(o)?`<div class="rest pronto">Comida pronta há ${mins(Math.max(0,agora()-o.cozProntoEm))}. Buscar na cozinha agora</div>`:o.cozInicioEm&&o.status==='aceito'?`<div class="small"><b>A cozinha começou às ${hhmm(o.cozInicioEm)}</b></div>`:''}<ul>${o.itens.map(i=>`<li>${esc(i.q)}× ${esc(i.n)}${i.p!=null?' · '+brl(i.p*i.q):''}</li>`).join('')}</ul>${tot?`<div class="tot">Total ${brl(tot)}${o.status==='cancelado'?' · não lançar':' · lançar na Meep'}</div>`:''}`:'';
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest&&doCard(o.itens)?'Aceitar pedido':rest||soChama(o.tipo,o.setor,o.itens)?'Vou atender':'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'&&temPronto(o.tipo,o.setor,o.itens)?`<button class="pri" data-a="pronto" data-id="${esc(o.id)}">Pronto para servir</button>`
     :o.status==='pronto'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">Servido na mesa</button>`
@@ -533,7 +602,7 @@ function renderPanel(){
   const all=Object.values(ORD).filter(o=>(isAdm||o.criadoEm>=t0)&&inFilt(o));
   $('#hNovo').textContent=isAdm?'Abertas':'Novos';$('#hAceito').textContent=isAdm?'Em análise':'Em atendimento';$('#hEntregue').textContent=isAdm?'Resolvidas (30 dias)':'Entregues hoje';
   const by=s=>all.filter(o=>o.status===s);
-  const nv=by('novo').sort((a,b)=>a.criadoEm-b.criadoEm),ac=[...by('aceito'),...by('pronto')].sort((a,b)=>a.criadoEm-b.criadoEm),en=by('entregue').sort((a,b)=>b.entregueEm-a.entregueEm).slice(0,15);
+  const nv=by('novo').sort((a,b)=>a.criadoEm-b.criadoEm),ac=[...by('aceito'),...by('pronto')].sort((a,b)=>comidaPronta(b)-comidaPronta(a)||a.criadoEm-b.criadoEm),en=by('entregue').sort((a,b)=>b.entregueEm-a.entregueEm).slice(0,15);
   $('#cNovo').textContent=nv.length;$('#cAceito').textContent=ac.length;$('#cEntregue').textContent=by('entregue').length;
   $('#lNovo').innerHTML=nv.map(ordCard).join('')||'<p class="muted small">Nenhum pedido esperando.</p>';
   const ca=all.filter(o=>o.cancHospEm).sort((a,b)=>b.cancHospEm-a.cancHospEm);
@@ -622,6 +691,10 @@ function renderReport(){
   $('#kpis').innerHTML=k.map(x=>`<div class="card kpi"><span class="small muted">${x[0]}</span><b>${x[1]}</b></div>`).join('')
     +(late?`<div class="card kpi" style="grid-column:1/-1;border-color:var(--bad)"><span class="small" style="color:var(--bad)">Atrasados agora (mais de 10 min sem entrega)</span><b style="color:var(--bad)">${late}</b></div>`:'')
     +(hoje&&me&&me.papel==='admin'&&ouv?`<div class="card kpi" style="grid-column:1/-1"><span class="small muted">Ouvidoria aberta</span><b>${ouv}</b></div>`:'');
+  // onde o tempo dos pratos é gasto: só conta pedido em que a cozinha tocou nos botões
+  const et=[['Na fila da cozinha','criadoEm','cozInicioEm'],['No preparo','cozInicioEm','cozProntoEm'],['Pronto, esperando o garçom','cozProntoEm','entregueEm']]
+    .map(([n,a,b])=>{const v=all.filter(o=>o[a]&&o[b]&&o[b]>=o[a]).map(o=>o[b]-o[a]);return [n,avg(v),v.length]}).filter(x=>x[2]);
+  $('#repCoz').classList.toggle('hidden',!et.length);bars($('#byCoz'),et,r=>mins(r[1])+' · '+r[2]);
   const umDia=f.ate-f.de<=864e5;
   $('#repDias').classList.toggle('hidden',umDia);
   if(!umDia){
@@ -885,7 +958,7 @@ $('#pushBtn').addEventListener('click',async()=>{
 });
 
 /* ---------- boot ---------- */
-setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date(agora()).toLocaleTimeString('pt-BR',{timeZone:FUSO})},15000);
+setInterval(()=>{if(curView==='painel')renderPanel();if(curView==='cozinha'&&COZ)COZ.render();if(curView==='relatorio')renderReport();$('#clock').textContent='Atualizado '+new Date(agora()).toLocaleTimeString('pt-BR',{timeZone:FUSO})},15000);
 const telaHospede=/^#(chale|restaurante|piscina|barco|redario|sinuca|cabana|praia)/.test(location.hash);
 if('serviceWorker' in navigator&&!telaHospede)navigator.serviceWorker.register('sw.js').catch(()=>{});
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){me=null;const tinha=MA;if(MA){MA.desliga();MA=null}ESC=null;PROB=null;$('#escAviso').classList.add('hidden');if(chan){sb.removeChannel(chan);chan=null}ORD={};if(tinha)route()}});
