@@ -142,6 +142,8 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 .cart-list{display:grid;gap:6px;max-height:45vh;overflow-y:auto;margin:6px 0}
 .cart-list .ci{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
 .cart-tot{display:flex;justify-content:space-between;font-size:18px;margin:8px 0 12px}
+.man{border-left:3px solid var(--line);padding-left:10px;margin:8px 0;overflow-wrap:anywhere}
+#manDlg .chips{display:flex;gap:8px;flex-wrap:wrap}#manDlg .t{display:block;font-weight:600;margin:14px 0 6px}
 .ord .tot{font-weight:700;margin-top:4px}
 .inst{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line)}
 .inst-n{width:40px;height:40px;border-radius:99px;background:var(--sea);color:#fff;display:grid;place-items:center;font-family:Sora;font-weight:700;font-size:20px}
@@ -353,6 +355,17 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div style="display:flex;gap:8px;margin-top:12px"><button value="cancel" formnovalidate>Cancelar</button><button class="pri" value="ok" style="flex:1">Salvar</button></div>
 </form></dialog>
 
+<dialog id="manDlg"><form method="dialog" id="manForm">
+<h2 style="font-size:22px;margin:0">Como está a manutenção?</h2><div class="muted" id="manOnde"></div>
+<span class="t">Situação</span><div class="chips" id="manSit"></div>
+<div id="manFimBox" class="hidden"><span class="t">O que foi feito?</span><div class="chips" id="manFim"></div></div>
+<label class="t" for="manTxt" id="manTxtLbl">O que aconteceu? (opcional)</label>
+<textarea id="manTxt" rows="2" maxlength="240" placeholder="Ex.: resistência queimada, comprar outra amanhã"></textarea>
+<p class="small muted">O hóspede vê só a situação. O que você escrever fica com a equipe.</p>
+<p id="manMsg" role="alert" style="color:var(--bad);font-weight:600;margin:0 0 8px"></p>
+<div style="display:flex;gap:8px"><button value="x" formnovalidate>Voltar</button><button class="pri" id="manOk" value="ok" style="flex:1">Salvar</button></div>
+</form></dialog>
+
 <dialog id="pbDlg"><form method="dialog">
   <h3 style="font-size:20px;margin-bottom:8px">Problema resolvido</h3>
   <label class="small muted" for="pbSol">O que foi feito? (opcional)</label>
@@ -466,6 +479,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="cardapio.js?v=20261216"></script>
-<script src="app.js?v=20270102a"></script>
+<script src="app.js?v=20270102b"></script>
 </body>
 </html>

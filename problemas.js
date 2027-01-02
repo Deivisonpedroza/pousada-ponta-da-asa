@@ -111,10 +111,12 @@ function cria(c){
     if(!carregou){box.innerHTML=falhou?'<p class="muted">Os problemas não carregaram. Confira a internet e recarregue a página.</p>':'<p class="muted">Carregando…</p>';htmlLista='';return}
     const ab=abertos(),no=ab.filter(p=>p.status==='aberto'),an=ab.filter(p=>p.status==='andamento');
     const re=lista().filter(p=>p.status==='resolvido').sort((a,b)=>new Date(b.resolvido_em)-new Date(a.resolvido_em));
+    const hosp=c.hospedes();
     const col=(t,l,v,n)=>`<div class="col"><h3><span>${t}</span> <span>${l.length}</span></h3>${l.slice(0,n||999).map(cartao).join('')||`<p class="muted small">${v}</p>`}</div>`;
     const h=`<h2 style="font-size:28px;margin:8px 0">Problemas da pousada</h2>
-      <p class="muted" style="margin-top:0">Viu algo quebrado, vazando ou fora do lugar? Registre aqui. Os pedidos dos hóspedes continuam no Painel.</p>
+      <p class="muted" style="margin-top:0">Viu algo quebrado, vazando ou fora do lugar? Registre aqui. Os pedidos de manutenção dos hóspedes aparecem aqui e no Painel.</p>
       <button class="pri" data-p="novo" style="min-height:56px;font-size:18px;margin:0 8px 10px 0">+ Registrar problema</button><button data-p="conferir" style="min-height:56px;font-size:18px;margin-bottom:10px">Conferir chalé (limpeza ou inspeção)</button>
+      ${hosp?`<h3 style="margin:10px 0">Pedidos dos hóspedes</h3>${hosp}`:''}
       <div class="cols">${col('Para resolver',no,'Nenhum problema esperando.')}${col('Resolvendo',an,'Ninguém resolvendo agora.')}${col('Resolvidos (90 dias)',re,'Nada resolvido ainda.',20)}</div>`;
     if(h!==htmlLista||!box.querySelector('.cols')){htmlLista=h;box.innerHTML=h}
     pedeFotos([...ab,...re.slice(0,20)]);

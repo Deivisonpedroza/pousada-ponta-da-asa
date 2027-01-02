@@ -62,7 +62,19 @@ const startToday=()=>Math.floor((agora()-FUSO_MS)/864e5)*864e5+FUSO_MS;
 const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const T=v=>v?new Date(v).getTime():null;
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
-const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||'',cancHospEm:T(r.cancelado_hospede_em),cozInicioEm:T(r.coz_inicio_em),cozProntoEm:T(r.coz_pronto_em)});
+const fromDb=(r,adm)=>({id:r.id,local:r.local,localNome:r.local_nome,tipo:r.tipo,pulseira:r.pulseira,origem:r.origem||'',nome:r.nome||'',setor:adm?'administracao':r.setor,categoria:r.categoria||'',itens:r.itens||[],obs:r.obs||'',status:r.status,criadoEm:T(r.criado_em),aceitoEm:T(r.aceito_em),entregueEm:T(r.entregue_em),atendente:r.atendente||'',cancHospEm:T(r.cancelado_hospede_em),cozInicioEm:T(r.coz_inicio_em),cozProntoEm:T(r.coz_pronto_em),manLog:Array.isArray(r.manut_log)?r.manut_log:[]});
+
+/* ---------- andamento da manutenção ---------- */
+// Cada registro fica em pedidos.manut_log ({s: situação, t: o que aconteceu, por, em}), gravado só pelo banco (manutencao_marca).
+const MSIT={conserto:'Em conserto',peca:'Falta peça ou material',tecnico:'Esperando técnico de fora',hospede:'Esperando liberar o quarto',resolvido:'Resolvido'};
+// o que o hóspede lê: só a situação, nunca o relato
+const MHOSP={conserto:'Em conserto',peca:'Aguardando peça',tecnico:'Técnico chamado',hospede:'Aguardando liberar o quarto'};
+const MFIM=['Consertado','Peça trocada','Só precisou ajustar ou religar','Solução provisória','Não achei defeito'];
+const manUlt=o=>o.manLog[o.manLog.length-1]||null;
+const manAberta=o=>o.setor==='manutencao'&&['novo','aceito'].includes(o.status);
+// conserto pode passar de um dia para o outro: continua na tela até alguém resolver
+const doDia=(o,t0)=>o.criadoEm>=t0||manAberta(o)||(o.setor==='manutencao'&&o.entregueEm>=t0);
+const idade=ms=>ms<36e5?mins(ms):ms<864e5?Math.floor(ms/36e5)+' h':Math.floor(ms/864e5)+(ms<1728e5?' dia':' dias');
 
 /* ---------- state ---------- */
 let ORD={};let me=null;// {user_id,nome,papel,aprovado}
@@ -74,7 +86,7 @@ const VIEWS=['inicio','hospede','login','espera','instalar',...STAFFV];
 /* ---------- modo áudio ---------- */
 // Tela alternativa do painel, ligada por pessoa na tela Equipe. Se o arquivo não carregar, fica o painel normal.
 let MA=null,maLoad=null;
-const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20270102a';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
+const maArquivo=()=>maLoad=maLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='modo-audio.js?v=20270102b';s.onload=()=>ok(window.ModoAudio);s.onerror=()=>{maLoad=null;s.remove();no(new Error('modo-audio'))};document.head.appendChild(s)});
 const fotoDe=n=>{for(const c of CARDAPIO)for(const it of c.i)if(it[0]===n&&it[2])return CARD_IMG+it[2];return ''};
 async function modoAudio(){
   const on=!!(me&&me.aprovado&&me.papel==='equipe'&&me.modo_audio);
@@ -82,7 +94,7 @@ async function modoAudio(){
   if(!on){if(MA){MA.desliga();MA=null}return}
   if(MA)return;
   try{const M=await Promise.race([maArquivo(),new Promise((_,no)=>setTimeout(()=>no(new Error('modo-audio lento')),6000))]);if(!MA)MA=M.cria({NO_REST,noRest,temPronto,act,ligaSom,foto:fotoDe,lanca:abreLancar,compra:pedeCompra,me:()=>me||{},pedidos:()=>ORD,agora,inicioDoDia:startToday,visivel:()=>curView==='painel',recarrega:()=>me&&loadOrders(),
-    escala:()=>ESC,problemas:()=>PROB,
+    escala:()=>ESC,problemas:()=>PROB,doDia,manUlt,marca:marcaManutencao,
     avisosLigados:()=>!pushOk()||$('#pushBtn').textContent.includes('✓'),ligaAvisos:()=>$('#pushBtn').click(),somLigado:()=>!!audio&&audio.state==='running',toca:beep,testaAviso,podeInstalar:()=>!!bip,instala:()=>$('#instBtn').click()})}catch(e){console.error(e)}
 }
 function modoAudioEntrar(v){
@@ -107,10 +119,10 @@ function avisoEscala(){
 
 /* ---------- problemas encontrados pela equipe ---------- */
 let PROB=null,probLoad=null;
-const probArquivo=()=>probLoad=probLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='problemas.js?v=20261230a';s.onload=()=>ok(window.Problemas);s.onerror=()=>{probLoad=null;s.remove();no(new Error('problemas'))};document.head.appendChild(s)});
+const probArquivo=()=>probLoad=probLoad||new Promise((ok,no)=>{const s=document.createElement('script');s.src='problemas.js?v=20270102b';s.onload=()=>ok(window.Problemas);s.onerror=()=>{probLoad=null;s.remove();no(new Error('problemas'))};document.head.appendChild(s)});
 async function problemas(){
   try{const M=await probArquivo();if(!me)return;
-    if(!PROB)PROB=M.cria({sb,esc,toast,agora,confirmar,novoId:newId,chales:LOCS.filter(l=>l.tipo==='chale'),me:()=>me,visivel:()=>curView==='problemas',
+    if(!PROB)PROB=M.cria({sb,esc,toast,agora,confirmar,novoId:newId,chales:LOCS.filter(l=>l.tipo==='chale'),me:()=>me,visivel:()=>curView==='problemas',hospedes:manLista,
       mudou:n=>{$('#navProb').textContent='Problemas'+(n?` (${n})`:'');if(MA)MA.render()},
       fotos:()=>MA&&MA.render(),
       urgente:l=>{if(me&&me.em_servico!==false&&!MA&&curView!=='cozinha'){beep();toast('Problema urgente: '+l.map(p=>p.local_nome).join(', '))}}});
@@ -258,6 +270,9 @@ async function loadOrders(){
   // sem resposta, mantém o que já está na tela: apagar a lista faria parecer que não há pedidos
   if(p.error){if(MA)MA.semInternet();if(COZ)COZ.semInternet();return}
   (p.data||[]).forEach(r=>n[r.id]=fromDb(r,false));
+  // manutenção ainda aberta, mesmo com mais de 7 dias; se a consulta falhar, mantém a que já estava na tela
+  const mv=await sb.from('pedidos').select('*').eq('setor','manutencao').in('status',['novo','aceito']).lt('criado_em',since).limit(200);
+  if(mv.error)Object.values(ORD).filter(o=>manAberta(o)&&!n[o.id]).forEach(o=>n[o.id]=o);else (mv.data||[]).forEach(r=>n[r.id]=fromDb(r,false));
   if(me.papel==='admin'){
     const o=await sb.from('ouvidoria').select('*').gte('criado_em',new Date(startToday()-30*864e5).toISOString()).order('criado_em',{ascending:false}).limit(500);
     (o.data||[]).forEach(r=>n[r.id]=fromDb(r,true));
@@ -275,14 +290,14 @@ function subscribe(){
   chan.subscribe();
   setInterval(async()=>{if(me&&me.aprovado){const {data}=await sb.from('equipe').select('*').eq('user_id',me.user_id).maybeSingle();if(data){me=data;await modoAudio()}loadOrders();escala();problemas();compras()}},60000);
 }
-function refresh(){checkNew();if(MA)MA.atualiza();if(COZ)COZ.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport()}
+function refresh(){checkNew();if(MA)MA.atualiza();if(COZ)COZ.atualiza();if(curView==='painel')renderPanel();if(curView==='relatorio')renderReport();if(PROB)PROB.atualiza()}
 
 /* ---------- guest ---------- */
 const pulse=()=>ls.get('pda_nome','');
 const myIds=()=>{try{return JSON.parse(ls.get('pda_meus','[]'))}catch(e){return[]}};
 let mine={};// id -> {resumo,localNome,criadoEm,status,atendente}
 try{mine=JSON.parse(ls.get('pda_meus_det','{}'))}catch(e){mine={}}
-function saveMine(){const t0=startToday();for(const k in mine)if(mine[k].criadoEm<t0)delete mine[k];ls.set('pda_meus_det',JSON.stringify(mine))}
+function saveMine(){const t0=startToday();for(const k in mine)if(mine[k].criadoEm<(mine[k].man&&!['entregue','cancelado'].includes(mine[k].status)?t0-7*864e5:t0))delete mine[k];ls.set('pda_meus_det',JSON.stringify(mine))}
 function askPulse(after){
   $('#pulseIn').value=pulse();
   const d=$('#dlg');
@@ -360,7 +375,7 @@ async function send(itens,obs,forceSetor){
     const rows=Object.keys(groups).map(s=>({id:newId(),local:curLoc.id,local_nome:curLoc.nome,tipo:curLoc.tipo,nome:pulse(),setor:s,itens:groups[s],obs:noRest(curLoc.tipo,s)?(NO_REST+(obs?'. '+obs:'')).slice(0,300):obs||'',acesso:acTok()}));
     const {error}=await sb.from('pedidos').insert(rows);
     if(error){const m=String(error.message||'');toast(erroEnvio(m,'Muitos pedidos seguidos. Espere um minuto.','Não foi possível enviar. Verifique o Wi‑Fi e tente de novo.'));return false}
-    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:agora(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:doCard(r.itens),chama:soChama(r.tipo,r.setor,r.itens)});
+    rows.forEach(r=>mine[r.id]={resumo:r.itens.length?r.itens.map(i=>i.q+'× '+i.n).join(', '):'Recado: '+r.obs,localNome:r.local_nome,criadoEm:agora(),status:'novo',atendente:'',rest:noRest(r.tipo,r.setor),card:doCard(r.itens),chama:soChama(r.tipo,r.setor,r.itens),man:r.setor==='manutencao'});
     saveMine();renderMine();
     toast(rows.some(r=>temPronto(r.tipo,r.setor,r.itens))?'Pedido enviado. Avisamos nesta tela quando estiver pronto.':rows.some(r=>noRest(r.tipo,r.setor))?'Pedido enviado. Esperamos você no restaurante!':rows.some(r=>doCard(r.itens))?'Pedido enviado. Acompanhe o preparo nesta tela.':rows.length>1?'Pedido enviado aos setores certos':'Pedido enviado. Aguarde a confirmação nesta tela.');
     return true;
@@ -380,7 +395,7 @@ $('#ouvBtn').addEventListener('click',()=>{
     toast('Enviado à administração. Obrigado!')};
   d.showModal()});
 const STLABEL={novo:'Recebido',aceito:'Anotado, aguarde',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
-const stTxt=o=>o.status==='aceito'?(o.card?'Preparando':o.rest?'Em atendimento':o.chama?'Garçom a caminho':STLABEL.aceito):STLABEL[o.status]||'';
+const stTxt=o=>o.man&&o.status==='entregue'?'Resolvido':o.man&&o.status==='aceito'&&MHOSP[o.sit]?MHOSP[o.sit]:o.status==='aceito'?(o.card?'Preparando':o.rest?'Em atendimento':o.chama?'Garçom a caminho':STLABEL.aceito):STLABEL[o.status]||'';
 // Etapas do pedido do cardápio. O app não sabe quanto falta, por isso a barra só se move, sem porcentagem nem tempo.
 // Sem o toque "Pronto para servir", o pedido passa de Preparando direto para Entregue.
 function etapas(o){
@@ -426,6 +441,8 @@ async function pollMine(){
     const {data}=await sb.rpc('status_meus',{ids});
     let ficouPronto=null;
     (data||[]).forEach(r=>{if(mine[r.id]&&mine[r.id].status!=='cancelado'){if(r.status==='pronto'&&mine[r.id].status!=='pronto')ficouPronto=mine[r.id];mine[r.id].status=r.status;mine[r.id].atendente=r.atendente}});
+    const mi=ids.filter(k=>mine[k]&&mine[k].man);
+    if(mi.length){const r=await sb.rpc('manutencao_meus',{ids:mi});(r.data||[]).forEach(x=>{if(mine[x.id])mine[x.id].sit=x.situacao})}
     saveMine();if(curView==='hospede'){renderMine();if(ficouPronto)avisaPronto(ficouPronto.rest)}
   }
   if(curView==='hospede')pollT=setTimeout(pollMine,10000);
@@ -594,7 +611,9 @@ function checkNew(){
 }
 // a cozinha marcou pronto e ninguém entregou ainda
 const comidaPronta=o=>!!o.cozProntoEm&&['novo','aceito'].includes(o.status);
-function tier(o){const a=agora()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
+function tier(o){if(o.setor==='manutencao'&&manUlt(o))return 't2';const a=agora()-o.criadoEm;return a<5*60000?'t1':a<10*60000?'t2':'t3'}
+// do mais novo para o mais antigo
+const manHist=o=>o.manLog.length?`<div class="man">${[...o.manLog].reverse().map((r,i)=>`<div class="${i?'small muted':''}"><b>${esc(MSIT[r.s]||r.s)}</b>${r.t?': '+esc(r.t):''} <span class="small muted">${dataBr(r.em,{day:'2-digit',month:'2-digit'})} ${hhmm(r.em)}, ${esc(r.por)}</span></div>`).join('')}</div>`:'';
 function ordCard(o){
   const rest=noRest(o.tipo,o.setor),obs=rest&&o.obs.startsWith(NO_REST)?o.obs.slice(NO_REST.length).replace(/^\. /,''):o.obs;
   const adm=o.setor==='administracao',canc=o.status==='cancelado';
@@ -604,17 +623,18 @@ function ordCard(o){
   const act=o.status==='novo'?`<button class="sea" data-a="aceitar" data-id="${esc(o.id)}">${adm?'Assumir':rest&&doCard(o.itens)?'Aceitar pedido':rest||soChama(o.tipo,o.setor,o.itens)?'Vou atender':'Anotado, aguarde'}</button><button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`
     :o.status==='aceito'&&temPronto(o.tipo,o.setor,o.itens)?`<button class="pri" data-a="pronto" data-id="${esc(o.id)}">Pronto para servir</button>`
     :o.status==='pronto'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">Servido na mesa</button>`
+    :o.status==='aceito'&&o.setor==='manutencao'?`<button class="sea" data-a="andamento" data-id="${esc(o.id)}">Informar situação</button><button class="pri" data-a="resolver" data-id="${esc(o.id)}">Resolvido</button>`
     :o.status==='aceito'?`<button class="pri" data-a="entregar" data-id="${esc(o.id)}">${adm?'Resolvido':'Entregue'}</button>`
     :o.status==='entregue'&&!adm&&me&&me.papel==='admin'?`<button data-a="cancelar" data-id="${esc(o.id)}">Cancelar</button>`:'';
-  return `<div class="ord ${o.status==='entregue'||adm||canc?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${canc?'cancelado às '+hhmm(o.cancHospEm):(o.status==='entregue'?'em ':'')+mins(age)}</span></div>
-  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?`<div class="rest${o.status==='pronto'?' pronto':''}">${o.status==='pronto'?'Pronto. Servir em mesa livre do restaurante quando o hóspede chegar':'Servir em mesa livre do restaurante, não no chalé'}</div>`:''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}<div class="act">${act}</div></div>`;
+  return `<div class="ord ${o.status==='entregue'||adm||canc?'':tier(o)}"><div class="top"><span class="where">${esc(o.localNome)}</span><span class="age">${canc?'cancelado às '+hhmm(o.cancHospEm):(o.status==='entregue'?'em ':'')+(o.setor==='manutencao'?idade(age):mins(age))}</span></div>
+  <div class="small muted">${adm?'<b>Privado</b> · '+esc(o.categoria)+' · ':''}${esc(o.nome||'Sem nome')} · ${esc(SETORES[o.setor]||'')} · ${o.criadoEm<startToday()?dataBr(o.criadoEm,{day:'2-digit',month:'2-digit'})+' às ':''}${hhmm(o.criadoEm)}${o.atendente?' · '+esc(o.atendente):''}</div>${o.origem?`<div class="small"><b>${esc(o.origem)}</b>${o.pulseira?' · Pulseira '+esc(o.pulseira):''}</div>`:''}${rest?`<div class="rest${o.status==='pronto'?' pronto':''}">${o.status==='pronto'?'Pronto. Servir em mesa livre do restaurante quando o hóspede chegar':'Servir em mesa livre do restaurante, não no chalé'}</div>`:''}${items}${obs?`<div><i>“${esc(obs)}”</i></div>`:''}${manHist(o)}<div class="act">${act}</div></div>`;
 }
 function renderPanel(){
   if(MA){MA.render();return}
   renderSetores();
   $('#folgaAviso').classList.toggle('hidden',!(me&&me.em_servico===false));
   const t0=startToday();const isAdm=filt==='administracao';
-  const all=Object.values(ORD).filter(o=>(isAdm||o.criadoEm>=t0)&&inFilt(o));
+  const all=Object.values(ORD).filter(o=>(isAdm||doDia(o,t0))&&inFilt(o));
   $('#hNovo').textContent=isAdm?'Abertas':'Novos';$('#hAceito').textContent=isAdm?'Em análise':'Em atendimento';$('#hEntregue').textContent=isAdm?'Resolvidas (30 dias)':'Entregues hoje';
   const by=s=>all.filter(o=>o.status===s);
   const nv=by('novo').sort((a,b)=>a.criadoEm-b.criadoEm),ac=[...by('aceito'),...by('pronto')].sort((a,b)=>comidaPronta(b)-comidaPronta(a)||a.criadoEm-b.criadoEm),en=by('entregue').sort((a,b)=>b.entregueEm-a.entregueEm).slice(0,15);
@@ -628,6 +648,7 @@ function renderPanel(){
 }
 async function act(a,id){
   const o=ORD[id];if(!o)return;
+  if(a==='andamento'||a==='resolver'){abreAndamento(id,a==='resolver'?'resolvido':'');return}
   const table=o.setor==='administracao'?'ouvidoria':'pedidos';
   if(a==='cancelar'&&o.status==='entregue'&&!confirmar(`Cancelar o pedido já entregue de ${o.localNome}? Ele sai do Relatório.`))return;
   let ch;// aceito_em e entregue_em são carimbados pelo banco (trigger carimba_horas)
@@ -645,6 +666,42 @@ async function act(a,id){
   if(error||!data){toast('Não salvou. Tente de novo.');return}
   ORD[id]=fromDb(data,table==='ouvidoria');refresh();
 }
+
+// Registro do andamento: situação por toque e, se a pessoa quiser, o que aconteceu por escrito. Resolvido exige dizer o que foi feito.
+let man=null;
+const avisaMan=t=>$('#manMsg').textContent=t;// o aviso comum ficaria atrás da janela aberta
+function desenhaAndamento(){
+  $('#manSit').innerHTML=Object.entries(MSIT).map(([k,t])=>`<button type="button" class="chip ${man.s===k?'on':''}" data-s="${k}" aria-pressed="${man.s===k}">${t}</button>`).join('');
+  const f=man.s==='resolvido';$('#manFimBox').classList.toggle('hidden',!f);
+  $('#manFim').innerHTML=MFIM.map(t=>`<button type="button" class="chip ${man.f===t?'on':''}" data-f="${t}" aria-pressed="${man.f===t}">${t}</button>`).join('');
+  $('#manTxtLbl').textContent=f?'Quer contar mais? (opcional)':'O que aconteceu? (opcional)';
+}
+function abreAndamento(id,s){
+  const o=ORD[id];if(!o)return;man={id,s,f:''};$('#manOnde').textContent=o.localNome+' · '+(o.itens.map(i=>i.n).join(', ')||'Manutenção');
+  $('#manTxt').value='';avisaMan('');desenhaAndamento();$('#manDlg').showModal();
+}
+$('#manSit').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){man.s=b.dataset.s;avisaMan('');desenhaAndamento()}});
+$('#manFim').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){avisaMan('');man.f=man.f===b.dataset.f?'':b.dataset.f;desenhaAndamento()}});
+$('#manForm').addEventListener('submit',async e=>{
+  if(e.submitter&&e.submitter.value==='x')return;
+  e.preventDefault();const b=$('#manOk');if(b.disabled)return;
+  if(!man.s){avisaMan('Escolha a situação.');return}
+  const t=$('#manTxt').value.trim(),relato=(man.s==='resolvido'&&man.f?man.f+(t?'. '+t:''):t).slice(0,300);
+  if(man.s==='resolvido'&&!relato){avisaMan('Toque no que foi feito ou escreva.');return}
+  avisaMan('');b.disabled=true;const r=await marcaManutencao(man.id,man.s,relato);b.disabled=false;
+  if(r==='erro')avisaMan('Não salvou. Confira a internet e tente de novo.');else $('#manDlg').close();
+});
+// 'ok', 'mudou' (já resolvido ou cancelado) ou 'erro' (nada foi salvo)
+async function marcaManutencao(id,s,relato){
+  let r;try{r=await sb.rpc('manutencao_marca',{p_id:id,p_situacao:s,p_relato:relato||''})}catch(e){r={error:e}}
+  if(r.error){if(MA)toast('Não salvou. Tente de novo.');return 'erro'}
+  const l=(r.data||[])[0];
+  if(!l){toast('Este pedido já foi resolvido ou cancelado.');await loadOrders();return 'mudou'}
+  ORD[id]=fromDb(l,false);refresh();if(!MA)toast(s==='resolvido'?'Manutenção resolvida':'Situação registrada');return 'ok';
+}
+// pedidos de manutenção dos hóspedes, mostrados também na aba Problemas para haver uma lista só de consertos
+const manLista=()=>Object.values(ORD).filter(manAberta).sort((a,b)=>a.criadoEm-b.criadoEm).map(ordCard).join('');
+document.addEventListener('click',e=>{const b=e.target.closest('#v-problemas [data-a]');if(b)act(b.dataset.a,b.dataset.id)});
 
 /* ---------- report ---------- */
 function bars(el,rows,fmt){const mx=Math.max(1,...rows.map(r=>r[1]));el.innerHTML=rows.length?rows.map(r=>`<div class="row"><span>${esc(r[0])}</span><span class="tr"><span class="fl" style="display:block;width:${(r[1]/mx*100).toFixed(1)}%"></span></span><span>${esc(fmt(r))}</span></div>`).join(''):'<p class="muted small">Sem dados ainda.</p>'}
@@ -695,10 +752,11 @@ function renderReport(){
   // o painel recebe as mudanças na hora, então vale mais que a última busca
   const tudo=Object.values(hoje?ORD:{...rep.rows,...ORD}).filter(o=>o.criadoEm>=f.de&&o.criadoEm<f.ate&&OPS.includes(o.setor));
   const all=tudo.filter(o=>o.status!=='cancelado'),canc=tudo.length-all.length;
-  const done=all.filter(o=>o.entregueEm);const acc=all.filter(o=>o.aceitoEm);
+  const done=all.filter(o=>o.entregueEm&&o.setor!=='manutencao');// conserto pode levar dias e distorceria o tempo de entrega
+  const acc=all.filter(o=>o.aceitoEm);
   const tAcc=avg(acc.map(o=>o.aceitoEm-o.criadoEm)),tDone=avg(done.map(o=>o.entregueEm-o.criadoEm));
   const in10=done.length?Math.round(done.filter(o=>o.entregueEm-o.criadoEm<=600000).length/done.length*100):null;
-  const late=hoje?all.filter(o=>!o.entregueEm&&agora()-o.criadoEm>600000).length:0;
+  const late=hoje?all.filter(o=>!o.entregueEm&&o.setor!=='manutencao'&&agora()-o.criadoEm>600000).length:0;
   const ouv=Object.values(ORD).filter(o=>o.setor==='administracao'&&o.status==='novo').length;
   const np=all.length+(all.length===1?' pedido':' pedidos');
   $('#repTitle').textContent=all.length?(tDone!=null?`${f.nome}: ${np}, tempo médio de entrega ${mins(tDone)}`:`${f.nome}: ${np}, nenhum entregue ainda`):(hoje?'Nenhum pedido hoje ainda':`${f.nome}: nenhum pedido`);
@@ -725,7 +783,7 @@ function renderReport(){
   const it={};all.forEach(o=>o.itens.forEach(i=>it[i.n]=(it[i.n]||0)+(+i.q||1)));
   bars($('#byItem'),Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,8),r=>r[1]);
   const li=tudo.sort((a,b)=>b.criadoEm-a.criadoEm);
-  $('#repLista').innerHTML=li.slice(0,rep.ver).map(o=>`<div class="at"><div><b>${esc(o.localNome)}</b> <span class="small muted">${umDia?'':dataBr(o.criadoEm,{day:'2-digit',month:'2-digit'})+' às '}${hhmm(o.criadoEm)}</span><div class="small">${esc(o.itens.map(i=>(i.q>1?i.q+'x ':'')+i.n).join(', '))}</div></div><div class="small at-d">${o.status==='entregue'&&o.entregueEm?'<b>'+mins(o.entregueEm-o.criadoEm)+'</b>':esc(SITUACAO[o.status]||o.status)}${o.atendente?`<br><span class="muted">${esc(o.atendente)}</span>`:''}</div></div>`).join('')||'<p class="muted small">Sem dados ainda.</p>';
+  $('#repLista').innerHTML=li.slice(0,rep.ver).map(o=>`<div class="at"><div><b>${esc(o.localNome)}</b> <span class="small muted">${umDia?'':dataBr(o.criadoEm,{day:'2-digit',month:'2-digit'})+' às '}${hhmm(o.criadoEm)}</span><div class="small">${esc(o.itens.map(i=>(i.q>1?i.q+'x ':'')+i.n).join(', '))}</div>${manHist(o)}</div><div class="small at-d">${o.status==='entregue'&&o.entregueEm?'<b>'+(o.setor==='manutencao'?idade:mins)(o.entregueEm-o.criadoEm)+'</b>':esc(manUlt(o)&&o.status==='aceito'?MSIT[manUlt(o).s]:SITUACAO[o.status]||o.status)}${o.atendente?`<br><span class="muted">${esc(o.atendente)}</span>`:''}</div></div>`).join('')||'<p class="muted small">Sem dados ainda.</p>';
   $('#repListaTit').textContent=`Todos os atendimentos (${all.length}${canc?` e ${canc} cancelado${canc>1?'s':''}`:''})`;
   $('#repMais').classList.toggle('hidden',li.length<=rep.ver);
 }

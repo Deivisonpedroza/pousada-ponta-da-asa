@@ -47,6 +47,10 @@ const FIG={
 };
 const FIGPROB={'Elétrica':'💡','Água e vazamento':'💧','Ar-condicionado':'❄️','TV e Wi‑Fi':'📺','Móvel ou estrutura':'🪑','Porta e fechadura':'🚪','Limpeza':'🧹','Jardim':'🌳'};
 const FIGAREA={cozinha:'🍳',recepcao:'🛎️',jardim:'🌳',caminhos:'🚶',banheiros:'🚻',lavanderia:'🧺',estacionamento:'🚗',outro:'📍'};
+// andamento da manutenção: [situação, figura, texto, relato gravado]
+const MFIM=[['resolvido','🔧','Consertei','Consertado'],['resolvido','🔩','Troquei a peça','Peça trocada'],['resolvido','🔌','Só ajustei','Só precisou ajustar ou religar'],['resolvido','🩹','Provisório','Solução provisória'],['resolvido','🔍','Sem defeito','Não achei defeito']];
+const MNAO=[['conserto','🛠️','Consertando',''],['peca','🔩','Falta peça',''],['tecnico','👷','Chamar técnico',''],['hospede','🚪','Quarto ocupado','']];
+const FIGSIT={conserto:['🛠️','Em conserto'],peca:['🔩❌','Falta peça'],tecnico:['👷⏳','Esperando o técnico'],hospede:['🚪⏳','Esperando liberar o quarto']};
 const FIGSETOR={garcom:'🍽️',governanca:'🧺',manutencao:'🔧',recepcao:'✉️'};
 function lugar(id){
   const n=(/-(\d+)$/.exec(id)||[])[1]||'';
@@ -119,7 +123,7 @@ function cria(c){
   }
   function lista(){
     const t0=c.inicioDoDia(),me=c.me();
-    const all=Object.values(c.pedidos()).filter(o=>o.criadoEm>=t0&&COR[o.setor]).sort((a,b)=>a.criadoEm-b.criadoEm);
+    const all=Object.values(c.pedidos()).filter(o=>c.doDia(o,t0)&&COR[o.setor]).sort((a,b)=>a.criadoEm-b.criadoEm);
     return {novos:all.filter(o=>o.status==='novo'),meus:all.filter(o=>['aceito','pronto'].includes(o.status)&&o.atendente===me.nome)};
   }
   function item(o,i){
@@ -129,15 +133,19 @@ function cria(c){
   function cartao(o){
     const l=lugar(o.local),min=minutos(o),meu=o.status!=='novo';
     const b=(cl,a,f,t)=>`<button class="${cl}" data-m="${a}" data-id="${esc(o.id)}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`;
-    const acao=confirma===o.id?`<div class="dois">${b('fim','sim','✅','Sim')}${b('nao','naoAinda','✕','Não')}</div>`
+    const man=meu&&o.setor==='manutencao',u=man&&c.manUlt(o),op=man&&confirma==='man-'+o.id?MFIM:man&&confirma==='mna-'+o.id?MNAO:null;
+    const acao=op?`<div class="gr" style="margin-top:12px">${op.map(([,f,t],i)=>`<button data-m="manOp" data-id="${esc(o.id)}" data-v="${i}"><span class="f" aria-hidden="true">${f}</span>${t}</button>`).join('')}</div>`+b('','manSai','🔙','Voltar')
+      :confirma===o.id?`<div class="dois">${b('fim','sim','✅','Sim')}${b('nao','naoAinda','✕','Não')}</div>`
       :!meu?b('vou','aceitar','👍','Vou atender')
       :o.status==='aceito'&&c.temPronto(o.tipo,o.setor,o.itens)?b('vou','pronto','🛎️','Pronto para servir')
+      :man?b('fim','manFim','✅','Terminei')+b('vou','manNao','⏳','Ainda não')
       :b('fim','fim','✅','Terminei');
     return `<div class="cx${meu?' meu':min>=5?' tarde':''}" style="--cor:${COR[o.setor]}">
       <div class="lugar"><span class="f" aria-hidden="true">${l.f}</span>${l.n?`<span class="n">${l.n}</span>`:''}</div>
       <div class="nome">${esc(o.localNome)}</div>
       <div class="oque">${o.itens.length?o.itens.map(i=>item(o,i)).join(''):`<div class="it"><span class="f" aria-hidden="true">✉️</span>Recado</div>`}</div>
       ${rest(o)?'<div class="rel" role="img" aria-label="Servir no restaurante, não no chalé">🏠❌ ➡️ 🍽️✅</div>':''}
+      ${u&&FIGSIT[u.s]?`<div class="rel" role="img" aria-label="${FIGSIT[u.s][1]}">${FIGSIT[u.s][0]}</div>`:''}
       ${comida(o)?'<div class="rel" role="img" aria-label="Comida pronta na cozinha">🍳✅ ➡️ 🏃</div>':''}
       ${meu?'':`<div class="rel" aria-label="${min} minutos de espera">${min>=5?'⏰🔴':min>=2?'⏰🟡':'⏰🟢'}</div>`}
       ${b('ouvir'+(falando===o.id?' falando':''),'ouvir',falando===o.id?'⏹️':'🔊',falando===o.id?'Parar':'Ouvir')}${acao}</div>`;
@@ -314,6 +322,16 @@ function cria(c){
     }
     if(!o)return;
     if(m==='ouvir'){if(falando===id){falando=null;cala();render()}else fala(completo(o),id);return}
+    if(m==='manFim'){confirma='man-'+id;fala('O que você fez? '+MFIM.map(x=>x[2]).join('. ')+'. Toque na figura.');return}
+    if(m==='manNao'){confirma='mna-'+id;fala('O que falta? Consertando ainda. Falta peça. Precisa de técnico. Quarto ocupado. Toque na figura.');return}
+    if(m==='manSai'){confirma=null;fala('Tudo bem. Nada mudou.');return}
+    if(m==='manOp'){
+      if(ocupado)return;const x=(confirma==='man-'+id?MFIM:MNAO)[b.dataset.v];if(!x)return;ocupado=true;
+      try{const r=await c.marca(id,x[0],x[3]);if(r!=='erro')confirma=null;
+        if(r==='ok')fala(x[0]==='resolvido'?`Muito bem. ${x[2]}. Manutenção terminada.`:`Certo. ${x[2]}. O pedido continua com você.`);else render()}
+      catch(_){fala('Não salvou. Tente de novo.')}finally{ocupado=false}
+      return;
+    }
     if(m==='fim'){confirma=id;fala(`Terminou ${limpa(o.localNome)}? Se terminou, toque no verde. Se ainda não, toque no vermelho.`);return}
     if(m==='naoAinda'){confirma=null;fala('Tudo bem. O pedido continua com você.');return}
     if(ocupado)return;
